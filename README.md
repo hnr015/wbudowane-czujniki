@@ -1,0 +1,87 @@
+# Embedded Indoor Climate Monitoring System
+
+Project for course at the Wrocław University of Science and Technology.
+
+Every 10 s the device measures temperature, humidity and pressure. Readings are stored
+locally (InfluxDB + Grafana) and in the cloud (ThingSpeak) and shown on an LCD. When a
+threshold is exceeded, or the device detects its own fault, it warns with the screen
+color, a buzzer and email.
+
+## Hardware
+
+| Part | Role | Notes |
+|---|---|---|
+| Raspberry Pi 5 | main unit | built-in Wi-Fi, 40-pin GPIO, USB-C 5 V / 5 A PSU |
+| Sense HAT | sensors | HTS221 (humidity + temp.), LPS25HB (pressure + temp.), I2C |
+| Waveshare 2.4″ LCD | display | ILI9341, 240×320, SPI, 3.3 V |
+| Cytron Maker HAT Base | base board | 40-pin ribbon to the Pi, HAT header for the Sense HAT, buzzer, buttons |
+
+Assembly: **Pi → 40-pin ribbon → Maker HAT Base → Sense HAT on the HAT header**, LCD wired
+to the board's breakout pins. Keep the Sense HAT away from the CPU, since its heat skews
+the temperature reading.
+
+### Pinout
+
+| LCD pin | GPIO (BCM) | Physical pin | Notes |
+|---|---|---|---|
+| VCC | 3.3 V | 1 or 17 | |
+| GND | GND | 6 / 9 / … | |
+| DIN (MOSI) | BCM10 | 19 | SPI0 MOSI |
+| CLK (SCLK) | BCM11 | 23 | SPI0 SCLK |
+| CS | BCM7 (CE1) | 26 | **CE1**, not CE0 (CE0 = BCM8 is used by the Sense HAT) |
+| DC | BCM5 | 29 | |
+| RST | BCM6 | 31 | |
+| BL | BCM18 | 12 | hardware PWM (brightness) |
+
+| What | GPIO | Notes |
+|---|---|---|
+| Sense HAT | BCM 2, 3 (I2C) + 8, 23, 24, 25 | do not use these pins for anything else |
+| Buzzer (Maker HAT Base) | BCM26 | PWM via gpiozero |
+
+> RPi.GPIO does not work on the Pi 5. The project uses **gpiozero** and **spidev**.
+
+## Architecture
+
+```
+Sense HAT ──I2C──► Python app (Pi 5) ──SPI──► LCD
+                    │  every 10 s: read → validate → state → (buzzer)
+                    ├──► InfluxDB (every reading) ──► Grafana (charts, email alerts)
+                    └──► ThingSpeak (60 s averages, MQTT/TLS or REST)
+                          ▲
+                          └── after a network outage: backlog of averages from InfluxDB (bulk_update.json)
+```
+
+| Service | Where | Port | Role |
+|---|---|---|---|
+| InfluxDB 2.x | local on the Pi | 8086 | time-series storage, also the offline buffer |
+| Grafana | local on the Pi | 3000 | dashboards, email alerts (SMTP) |
+| ThingSpeak | cloud | 8883 (MQTT/TLS), HTTPS | cloud storage, online charts |
+
+## Installation
+
+On Raspberry Pi OS 64-bit (Bookworm) with SSH, I2C and SPI enabled
+(`sudo raspi-config` > Interface Options):
+
+```bash
+sudo apt update
+sudo apt install -y git python3-venv python3-sense-hat
+
+git clone https://github.com/hnr015/wbudowane-czujniki.git
+cd wbudowane-czujniki
+
+# --system-site-packages so the venv can see sense-hat installed by apt
+python3 -m venv --system-site-packages .venv
+source .venv/bin/activate
+pip install -r requirements.txt
+
+cp .env.example .env
+nano .env   # fill in the InfluxDB token and ThingSpeak credentials
+```
+
+Installing InfluxDB and Grafana is covered by #7 and #9.
+
+## Configuration
+
+- `.env`: secrets only (template in [.env.example](.env.example)). Never commit it.
+- `config/config.yaml`: intervals, thresholds and pins (added with the sensor and alarm modules).
+
