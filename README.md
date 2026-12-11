@@ -83,10 +83,12 @@ see [docs/influxdb.md](docs/influxdb.md):
 .venv/bin/python scripts/check_influxdb.py
 ```
 
-Then Grafana with the data source and the climate dashboard, see [docs/grafana.md](docs/grafana.md):
+Then Grafana with the data source, the climate dashboard and the email alerts (warning and
+critical), see [docs/grafana.md](docs/grafana.md):
 
 ```bash
-./scripts/setup_grafana.sh   # then open http://klimat.local:3000 (first login admin / admin)
+./scripts/setup_grafana.sh   # asks for the SMTP settings of the email alerts
+# then open http://klimat.local:3000 (first login admin / admin)
 ```
 
 ## Configuration
@@ -153,6 +155,11 @@ then repeats them after 30 s of silence until the state leaves error. Warnings d
 sound it. The tone is PWM (2000 Hz, 50 % duty) from gpiozero; pattern and frequency are
 in `buzzer` in [`config/config.yaml`](config/config.yaml). If the buzzer cannot be opened
 (e.g. GPIO26 in use), the error is logged and the app keeps measuring without it.
+
+### Email alerts
+
+Grafana emails when the state is **warning** for 5 min or **error** for 1 min, and when the
+app has written no readings for 5 min. SMTP settings and rules: [docs/grafana.md](docs/grafana.md#email-alerts).
 
 ## Error codes
 
