@@ -75,7 +75,15 @@ cd wbudowane-czujniki
 nano .env               # fill in the InfluxDB token and ThingSpeak credentials
 ```
 
-Installing InfluxDB and Grafana is covered by #7 and #9.
+Then install InfluxDB (org, bucket `klimat` with 90 d retention, app token in `.env`),
+see [docs/influxdb.md](docs/influxdb.md):
+
+```bash
+./scripts/setup_influxdb.sh
+.venv/bin/python scripts/check_influxdb.py
+```
+
+Installing Grafana is covered by #9.
 
 ## Configuration
 
