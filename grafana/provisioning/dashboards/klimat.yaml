@@ -1,0 +1,15 @@
+# Loads the dashboards from /var/lib/grafana/dashboards/klimat
+# (copied there from grafana/dashboards/ by scripts/setup_grafana.sh).
+# The repo is the source of truth: changes made in the UI are not saved.
+apiVersion: 1
+
+providers:
+  - name: klimat
+    orgId: 1
+    folder: Klimat
+    type: file
+    disableDeletion: true
+    updateIntervalSeconds: 30
+    allowUiUpdates: false
+    options:
+      path: /var/lib/grafana/dashboards/klimat
