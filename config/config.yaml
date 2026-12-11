@@ -96,3 +96,9 @@ lcd:
 logging:
   # DEBUG, INFO, WARNING, ERROR
   level: INFO
+  # Also write the log to this file, rotated (logs/ is not in git). "" = console
+  # only. Under systemd the console goes to the journal anyway.
+  file: logs/klimat.log
+  # Rotate at this size, keep this many old files (1 MB is about a day at INFO)
+  max_bytes: 1000000
+  backups: 5
