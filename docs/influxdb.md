@@ -50,6 +50,34 @@ influx bucket list
 influx auth list
 ```
 
+## Data schema
+
+[`src/storage.py`](../src/storage.py) writes one point per reading (every 10 s), with
+second precision:
+
+| Part | Name | Type | Content |
+|---|---|---|---|
+| measurement | `climate` | | set in `config/config.yaml` (`storage.measurement`) |
+| tag | `host` | string | hostname of the Pi |
+| field | `temperature` | float | °C, HTS221 (main value) |
+| field | `temperature_pressure` | float | °C, LPS25HB |
+| field | `humidity` | float | % RH, HTS221 |
+| field | `pressure` | float | hPa, LPS25HB |
+| field | `error_code` | string | `""` when the reading is fine, otherwise the codes, e.g. `E03,E04` |
+
+Missing or NaN values are not written. When the Sense HAT does not respond (E01), the point
+has only `error_code`, so gaps in the data are explained. A failed write is logged as E05
+and the loop goes on.
+
+Last hour, as 1-minute means (Flux, e.g. in the InfluxDB UI > Data Explorer > Script Editor):
+
+```flux
+from(bucket: "klimat")
+  |> range(start: -1h)
+  |> filter(fn: (r) => r._measurement == "climate" and r._field == "temperature")
+  |> aggregateWindow(every: 1m, fn: mean)
+```
+
 ## Common tasks
 
 | Task | Command |

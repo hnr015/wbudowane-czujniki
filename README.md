@@ -89,16 +89,28 @@ Installing Grafana is covered by #9.
 
 - `.env`: secrets only (template in [.env.example](.env.example)). Never commit it.
 - [`config/config.yaml`](config/config.yaml): non-secret settings such as the sampling interval,
-  validation limits and log level. Thresholds and pins are added with the alarm and LCD modules.
+  validation limits, the InfluxDB measurement and log level. Thresholds and pins are added
+  with the alarm and LCD modules.
 
 ## Usage
 
 From the repo root on the Pi:
 
 ```bash
-# Print a validated Sense HAT reading every sampling.interval_s (10 s), Ctrl+C to stop
-.venv/bin/python -m src.sensors
+# Every sampling.interval_s (10 s): read the Sense HAT, validate, write to InfluxDB. Ctrl+C to stop.
+.venv/bin/python -m src.main
+
+# Sensors and validation only, nothing written (e.g. before InfluxDB is set up)
+.venv/bin/python -m src.main --no-storage
 ```
+
+| Module | Role |
+|---|---|
+| [`src/main.py`](src/main.py) | main loop |
+| [`src/sensors.py`](src/sensors.py) | Sense HAT reading |
+| [`src/validation.py`](src/validation.py) | validation, error codes |
+| [`src/storage.py`](src/storage.py) | InfluxDB writes |
+| [`src/config.py`](src/config.py) | loads `config/config.yaml` |
 
 ## Error codes
 

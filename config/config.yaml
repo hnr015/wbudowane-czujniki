@@ -5,6 +5,12 @@ sampling:
   # How often the Sense HAT is read, in seconds
   interval_s: 10
 
+storage:
+  # InfluxDB measurement for the readings (connection settings are in .env)
+  measurement: climate
+  # Give up on a write after this many seconds (reported as E05)
+  timeout_s: 5
+
 validation:
   # Sensor operating ranges from the datasheets [min, max]. Outside = E02.
   ranges:
