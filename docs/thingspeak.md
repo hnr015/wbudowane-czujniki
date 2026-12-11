@@ -76,6 +76,34 @@ cipher). With `--send-test` it also writes one entry via REST (write API key) an
 later, one via MQTT. The test entries have only a status text and no field values, so they
 do not show on the charts; you can see them in the channel's data export.
 
+## 6. Sending from the app
+
+[`src/cloud.py`](../src/cloud.py) runs in the main loop (`python -m src.main`; `--no-cloud`
+to turn it off):
+
+- The readings are averaged over `thingspeak.interval_s` (60 s). Windows follow the clock
+  (12:00:00–12:00:59, …), the same buckets as `aggregateWindow(every: 1m)` in InfluxDB.
+- A window is sent when the first reading of the next one arrives, as one MQTT message to
+  `channels/<CHANNEL_ID>/publish`, e.g. `field1=22.51&field2=45.27&field3=1012.35&field4=1`:
+  mean temperature, humidity and pressure, and the **worst** state in the window.
+  Missing / NaN values are left out of the mean.
+- The MQTT client (paho, TLS with certificate check) runs in the background and reconnects
+  by itself (1 s, then up to 60 s between attempts). The app starts without waiting for the
+  network.
+- When the broker cannot be reached, the login is refused or a publish fails, the app
+  reports **E06** (warning state, yellow bar, logged and stored in InfluxDB) and the window
+  is not sent. The offline buffer sends such windows later from InfluxDB.
+- Never more than one update per 15 s (free account limit), and `interval_s` below 15 is
+  refused at start.
+
+Log lines:
+
+```
+INFO climate.cloud: ThingSpeak: connected to mqtt3.thingspeak.com:8883
+INFO climate.cloud: ThingSpeak: sent 12:00 UTC, 6 readings: temperature=22.51, humidity=45.27, pressure=1012.35, state normal
+WARNING climate: E06 no network / cloud send failed: MQTT login refused: Bad user name or password
+```
+
 ## Free account limits
 
 | Limit | Value | What it means here |
@@ -101,6 +129,7 @@ do not show on the charts; you can see them in the channel's data export.
 
 | Problem | Fix |
 |---|---|
+| App stops at start with `missing TS_... in .env` | Fill in `.env` (step 4), or run without the cloud: `--no-cloud`. |
 | `MQTT login refused: Bad user name or password` | Wrong `TS_MQTT_*`: copy them again from the credentials file. If it is lost, Devices > MQTT > the device > Regenerate password. |
 | `MQTT: no answer` / `cannot connect` | No network, or port 8883 blocked by the network (some university / company Wi-Fi). |
 | `broker closed the connection` after publish | The channel is not authorized for the device, or Publish is not allowed: Devices > MQTT > the device > Edit. |
