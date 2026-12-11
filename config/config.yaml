@@ -1,0 +1,10 @@
+# Non-secret settings: intervals, thresholds, pins.
+# Secrets (tokens, passwords, API keys) go to .env.
+
+sampling:
+  # How often the Sense HAT is read, in seconds
+  interval_s: 10
+
+logging:
+  # DEBUG, INFO, WARNING, ERROR
+  level: INFO
