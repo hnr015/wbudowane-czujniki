@@ -40,7 +40,7 @@
             "type": "influxdb",
             "uid": "influxdb-klimat"
           },
-          "query": "from(bucket: v.defaultBucket)\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r._measurement == \"climate\" and r._field == \"error_code\")\n  |> last()\n  |> map(fn: (r) => ({\n      _time: r._time,\n      _value: if r._value =~ /E0[1235]/ then 2 else if r._value =~ /E0[46]/ then 1 else 0,\n  }))"
+          "query": "from(bucket: v.defaultBucket)\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r._measurement == \"climate\" and r._field == \"state\")\n  |> last()\n  |> keep(columns: [\"_time\", \"_value\"])"
         }
       ],
       "fieldConfig": {
@@ -96,7 +96,7 @@
         "orientation": "auto",
         "textMode": "value"
       },
-      "description": "From the error codes of the last reading: E04/E06 = warning, E01/E02/E03/E05 = error."
+      "description": "State of the last reading: warning or critical threshold crossed (config/config.yaml > state.thresholds), or an error code (E04/E06 = warning, E01/E02/E03/E05 = error)."
     },
     {
       "id": 2,
@@ -130,8 +130,24 @@
             "mode": "absolute",
             "steps": [
               {
-                "color": "text",
+                "color": "red",
                 "value": null
+              },
+              {
+                "color": "yellow",
+                "value": 15
+              },
+              {
+                "color": "green",
+                "value": 18
+              },
+              {
+                "color": "yellow",
+                "value": 26
+              },
+              {
+                "color": "red",
+                "value": 30
               }
             ]
           },
@@ -155,7 +171,7 @@
         "orientation": "auto",
         "textMode": "value"
       },
-      "description": "HTS221, last reading"
+      "description": "HTS221, last reading. Yellow / red: outside the warning / critical range."
     },
     {
       "id": 3,
@@ -189,8 +205,24 @@
             "mode": "absolute",
             "steps": [
               {
-                "color": "text",
+                "color": "red",
                 "value": null
+              },
+              {
+                "color": "yellow",
+                "value": 20
+              },
+              {
+                "color": "green",
+                "value": 30
+              },
+              {
+                "color": "yellow",
+                "value": 60
+              },
+              {
+                "color": "red",
+                "value": 70
               }
             ]
           },
@@ -214,7 +246,7 @@
         "orientation": "auto",
         "textMode": "value"
       },
-      "description": "HTS221, last reading"
+      "description": "HTS221, last reading. Yellow / red: outside the warning / critical range."
     },
     {
       "id": 4,
@@ -381,7 +413,35 @@
             "lineWidth": 2,
             "fillOpacity": 10,
             "showPoints": "never",
-            "spanNulls": 60000
+            "spanNulls": 60000,
+            "thresholdsStyle": {
+              "mode": "dashed"
+            }
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red",
+                "value": null
+              },
+              {
+                "color": "yellow",
+                "value": 15
+              },
+              {
+                "color": "green",
+                "value": 18
+              },
+              {
+                "color": "yellow",
+                "value": 26
+              },
+              {
+                "color": "red",
+                "value": 30
+              }
+            ]
           }
         },
         "overrides": [
@@ -458,7 +518,35 @@
             "lineWidth": 2,
             "fillOpacity": 10,
             "showPoints": "never",
-            "spanNulls": 60000
+            "spanNulls": 60000,
+            "thresholdsStyle": {
+              "mode": "dashed"
+            }
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red",
+                "value": null
+              },
+              {
+                "color": "yellow",
+                "value": 20
+              },
+              {
+                "color": "green",
+                "value": 30
+              },
+              {
+                "color": "yellow",
+                "value": 60
+              },
+              {
+                "color": "red",
+                "value": 70
+              }
+            ]
           }
         },
         "overrides": [

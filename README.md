@@ -93,15 +93,16 @@ Then Grafana with the data source and the climate dashboard, see [docs/grafana.m
 
 - `.env`: secrets only (template in [.env.example](.env.example)). Never commit it.
 - [`config/config.yaml`](config/config.yaml): non-secret settings such as the sampling interval,
-  validation limits, the InfluxDB measurement and log level. Thresholds and pins are added
-  with the alarm and LCD modules.
+  validation limits, the InfluxDB measurement, state thresholds and log level. Pins are added
+  with the buzzer and LCD modules.
 
 ## Usage
 
 From the repo root on the Pi:
 
 ```bash
-# Every sampling.interval_s (10 s): read the Sense HAT, validate, write to InfluxDB. Ctrl+C to stop.
+# Every sampling.interval_s (10 s): read the Sense HAT, validate, set the state,
+# write to InfluxDB. Ctrl+C to stop.
 .venv/bin/python -m src.main
 
 # Sensors and validation only, nothing written (e.g. before InfluxDB is set up)
@@ -113,8 +114,30 @@ From the repo root on the Pi:
 | [`src/main.py`](src/main.py) | main loop |
 | [`src/sensors.py`](src/sensors.py) | Sense HAT reading |
 | [`src/validation.py`](src/validation.py) | validation, error codes |
+| [`src/state.py`](src/state.py) | system state normal / warning / error, thresholds |
 | [`src/storage.py`](src/storage.py) | InfluxDB writes |
 | [`src/config.py`](src/config.py) | loads `config/config.yaml` |
+
+## System states
+
+| State | When |
+|---|---|
+| **normal** (0) | readings valid and inside the warning thresholds |
+| **warning** (1) | a warning threshold crossed, or E04 / E06 |
+| **error** (2) | a critical threshold crossed, or E01 / E02 / E03 / E05 |
+
+The worst cause wins. The state is logged when it (or its cause) changes and written to
+InfluxDB with every reading (field `state`). Thresholds from `state.thresholds` in
+[`config/config.yaml`](config/config.yaml):
+
+| Quantity | Warning outside | Critical outside | Hysteresis |
+|---|---|---|---|
+| temperature (HTS221) | 18–26 °C | 15–30 °C | 0.5 °C |
+| humidity | 30–60 % RH | 20–70 % RH | 2 % RH |
+
+Pressure has no thresholds, only validation (E02). Hysteresis: after crossing a threshold,
+the value has to come back inside by the hysteresis before the state drops (e.g. a
+temperature warning above 26 °C ends at 25.5 °C or below), so the state does not flicker.
 
 ## Error codes
 

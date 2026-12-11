@@ -64,9 +64,10 @@ second precision:
 | field | `humidity` | float | % RH, HTS221 |
 | field | `pressure` | float | hPa, LPS25HB |
 | field | `error_code` | string | `""` when the reading is fine, otherwise the codes, e.g. `E03,E04` |
+| field | `state` | integer | system state: 0 normal, 1 warning, 2 error (README > System states) |
 
 Missing or NaN values are not written. When the Sense HAT does not respond (E01), the point
-has only `error_code`, so gaps in the data are explained. A failed write is logged as E05
+has only `error_code` and `state`, so gaps in the data are explained. A failed write is logged as E05
 and the loop goes on.
 
 Last hour, as 1-minute means (Flux, e.g. in the InfluxDB UI > Data Explorer > Script Editor):

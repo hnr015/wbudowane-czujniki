@@ -36,15 +36,17 @@ After [InfluxDB](influxdb.md), from the repo root on the Pi:
 
 | Panel | Content |
 |---|---|
-| System state | Normal / Warning / Error from the error codes of the last reading (E04, E06 = warning; E01, E02, E03, E05 = error) |
-| Temperature, Humidity, Pressure | last reading |
+| System state | Normal / Warning / Error, the `state` of the last reading (README > System states) |
+| Temperature, Humidity, Pressure | last reading, temperature and humidity colored by the thresholds |
 | Last reading | seconds since the last point, red after 30 s: the app is not writing |
-| Temperature | HTS221 (main) and LPS25HB on one chart, the gap between them shows E04 |
-| Humidity, Pressure | charts, mean per time bucket |
+| Temperature | HTS221 (main) and LPS25HB on one chart, the gap between them shows E04; dashed lines at the thresholds |
+| Humidity | chart with dashed lines at the thresholds |
+| Pressure | chart |
 | Errors | readings with error codes in the selected range, newest first |
 
-The System state panel is derived from `error_code` for now. When the state machine with
-warning and critical thresholds is added (#11), the panel will switch to its state.
+Charts show the mean per time bucket. The threshold colors and lines are copies of
+`state.thresholds` in [`config/config.yaml`](../config/config.yaml): when you change the
+thresholds there, change them in the dashboard too.
 
 ## Changing the dashboard
 

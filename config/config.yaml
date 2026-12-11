@@ -24,6 +24,24 @@ validation:
   # E04: max allowed |T(HTS221) - T(LPS25HB)|, °C
   max_temperature_diff: 3.0
 
+state:
+  # Comfort thresholds [min, max]: outside warning = warning state, outside
+  # critical = error state. Error codes set the state too: E04 and E06 give
+  # warning, E01, E02, E03 and E05 give error.
+  # Hysteresis: after crossing a threshold, the value has to come back inside
+  # by this much before the state drops, so it does not flicker.
+  # The Grafana dashboard colors use the same values, change both
+  # (grafana/dashboards/climate.json).
+  thresholds:
+    temperature:          # HTS221, °C
+      warning: [18, 26]
+      critical: [15, 30]
+      hysteresis: 0.5
+    humidity:             # % RH
+      warning: [30, 60]
+      critical: [20, 70]
+      hysteresis: 2
+
 logging:
   # DEBUG, INFO, WARNING, ERROR
   level: INFO

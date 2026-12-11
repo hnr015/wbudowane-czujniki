@@ -1,4 +1,5 @@
-"""Main loop: read the Sense HAT, validate, store in InfluxDB, every sampling interval.
+"""Main loop, every sampling interval: read the Sense HAT, validate, set the system
+state (normal / warning / error), store in InfluxDB.
 
 Run on the Pi from the repo root:
     .venv/bin/python -m src.main               # normal run
@@ -12,8 +13,9 @@ import logging
 import time
 from datetime import datetime, timezone
 
-from src.config import load_config
+from src.config import ConfigError, load_config
 from src.sensors import SenseHatSensors, SensorError
+from src.state import StateMachine
 from src.storage import Storage, StorageConfigError
 from src.validation import Severity, Validator
 
@@ -29,6 +31,7 @@ def log_faults(faults) -> None:
 def run(cfg: dict, storage: Storage | None) -> None:
     interval_s = float(cfg["sampling"]["interval_s"])
     validator = Validator(cfg["validation"])
+    states = StateMachine(cfg.get("state") or {})
     sensors = SenseHatSensors()
     log.info(
         "Reading Sense HAT every %s s, storage %s (Ctrl+C to stop)",
@@ -48,9 +51,14 @@ def run(cfg: dict, storage: Storage | None) -> None:
             faults = validator.validate(reading)
             log.info("%s", reading)
 
+        status = states.evaluate(reading, faults)
         if storage is not None:
-            faults += storage.write(timestamp, reading, faults)
+            write_faults = storage.write(timestamp, reading, faults, status.state)
+            if write_faults:  # E05 is an error too, re-evaluate with it
+                faults += write_faults
+                status = states.evaluate(reading, faults)
         log_faults(faults)
+        states.apply(status)
 
         # Fixed rate: schedule from the previous slot, not from "now",
         # so the interval does not drift by the time a read takes.
@@ -80,7 +88,7 @@ def main() -> None:
         run(cfg, storage)
     except KeyboardInterrupt:
         log.info("Stopped")
-    except (SensorError, StorageConfigError) as exc:
+    except (SensorError, StorageConfigError, ConfigError) as exc:
         log.critical("%s", exc)
         raise SystemExit(1) from exc
     finally:
