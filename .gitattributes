@@ -1,0 +1,5 @@
+# Keep LF line endings for files that run on the Pi,
+# even when committed from Windows.
+* text=auto
+*.sh text eol=lf
+*.py text eol=lf
