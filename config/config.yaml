@@ -5,6 +5,19 @@ sampling:
   # How often the Sense HAT is read, in seconds
   interval_s: 10
 
+validation:
+  # Sensor operating ranges from the datasheets [min, max]. Outside = E02.
+  ranges:
+    temperature: [-40, 120]           # HTS221, °C
+    temperature_pressure: [-30, 105]  # LPS25HB, °C
+    humidity: [0, 100]                # HTS221, % RH
+    pressure: [260, 1260]             # LPS25HB, hPa
+  # E03: a sensor chip returns identical values this many readings in a row
+  # (30 x 10 s = 5 min)
+  frozen_readings: 30
+  # E04: max allowed |T(HTS221) - T(LPS25HB)|, °C
+  max_temperature_diff: 3.0
+
 logging:
   # DEBUG, INFO, WARNING, ERROR
   level: INFO

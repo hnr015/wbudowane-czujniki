@@ -80,15 +80,35 @@ Installing InfluxDB and Grafana is covered by #7 and #9.
 ## Configuration
 
 - `.env`: secrets only (template in [.env.example](.env.example)). Never commit it.
-- [`config/config.yaml`](config/config.yaml): non-secret settings such as the sampling interval
-  and log level. Thresholds and pins are added with the alarm and LCD modules.
+- [`config/config.yaml`](config/config.yaml): non-secret settings such as the sampling interval,
+  validation limits and log level. Thresholds and pins are added with the alarm and LCD modules.
 
 ## Usage
 
 From the repo root on the Pi:
 
 ```bash
-# Print a Sense HAT reading every sampling.interval_s (10 s), Ctrl+C to stop
+# Print a validated Sense HAT reading every sampling.interval_s (10 s), Ctrl+C to stop
 .venv/bin/python -m src.sensors
 ```
+
+## Error codes
+
+| Code | Error | Detection | Severity |
+|---|---|---|---|
+| E01 | no sensor response | read raises, or a value is missing / NaN | error |
+| E02 | value out of sensor range | outside the datasheet range in `validation.ranges` | error |
+| E03 | frozen reading | a chip (HTS221 or LPS25HB) returns identical values `validation.frozen_readings` times in a row (30 = 5 min) | error |
+| E04 | temperature sensors disagree | \|T(HTS221) − T(LPS25HB)\| > `validation.max_temperature_diff` (3 °C) | warning |
+| E05 | InfluxDB write failed | storage client error | error |
+| E06 | no network / cloud send failed | connection error, non-200 response | warning |
+
+Sensor ranges used for E02:
+
+| Sensor | Quantity | Range |
+|---|---|---|
+| HTS221 | humidity | 0–100 % RH |
+| HTS221 | temperature | −40…120 °C |
+| LPS25HB | pressure | 260–1260 hPa |
+| LPS25HB | temperature | −30…105 °C |
 
