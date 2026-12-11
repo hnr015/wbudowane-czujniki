@@ -1,0 +1,69 @@
+# InfluxDB on the Pi
+
+InfluxDB 2.x runs locally on the Pi and stores every reading. It is also the offline
+buffer: when the network is down, the backlog for ThingSpeak is read back from here.
+
+| Setting | Value |
+|---|---|
+| URL | `http://localhost:8086` (UI: `http://klimat.local:8086`) |
+| Org | `wbudowane-czujniki` (`INFLUX_ORG` in `.env`) |
+| Bucket | `klimat` (`INFLUX_BUCKET` in `.env`) |
+| Retention | 90 days |
+| Data on disk | `/var/lib/influxdb` (on the NVMe SSD) |
+
+## Install and set up
+
+After [the Pi setup](pi-setup.md), from the repo root on the Pi:
+
+```bash
+./scripts/setup_influxdb.sh
+```
+
+[`scripts/setup_influxdb.sh`](../scripts/setup_influxdb.sh) is safe to run again. It:
+
+1. adds the InfluxData apt repository, after checking the signing key fingerprint
+   (`24C975CBA61A024EE1B631787C3D57159FC2F927`, from the
+   [install docs](https://docs.influxdata.com/influxdb/v2/install/)),
+2. installs `influxdb2` (server) and `influxdb2-cli` (`influx` command),
+3. enables and starts the `influxdb` service,
+4. runs `influx setup` once: asks for the admin username and password and creates the
+   org and the bucket with 90 d retention,
+5. creates an **app token** with read/write access to the `klimat` bucket only and saves
+   `INFLUX_URL`, `INFLUX_ORG`, `INFLUX_BUCKET` and `INFLUX_TOKEN` in `.env`.
+
+The app never uses the admin token. That one stays in the `influx` CLI config
+(`~/.influxdbv2/configs`) on the Pi.
+
+## Check
+
+```bash
+.venv/bin/python scripts/check_influxdb.py
+```
+
+It reads `.env`, pings InfluxDB and checks that the app token sees the bucket and its
+retention. It writes nothing.
+
+With the CLI (admin config):
+
+```bash
+influx bucket list
+influx auth list
+```
+
+## Common tasks
+
+| Task | Command |
+|---|---|
+| Service status / logs | `sudo systemctl status influxdb`, `journalctl -u influxdb -f` |
+| Change retention | `influx bucket update --id <BUCKET_ID> --retention 30d` |
+| New app token | delete `INFLUX_TOKEN` value in `.env`, run `./scripts/setup_influxdb.sh` again |
+| Remove an old token | `influx auth list`, then `influx auth delete --id <ID>` |
+
+## Troubleshooting
+
+| Problem | Fix |
+|---|---|
+| `fingerprint does not match` | InfluxData rotated its signing key. Take the current fingerprint from the [install docs](https://docs.influxdata.com/influxdb/v2/install/) and update `KEY_FPR` in the script. |
+| `InfluxDB is not responding` | `journalctl -u influxdb -e`. Check that nothing else uses port 8086. |
+| `no working admin config` | Setup was done in the UI, not with the script. Create a CLI config with the admin token (UI > Load Data > API Tokens): `influx config create --active -n default -u http://localhost:8086 -o wbudowane-czujniki -t <ADMIN_TOKEN>` |
+| `token cannot read bucket` | The token in `.env` was deleted or belongs to another bucket. Clear `INFLUX_TOKEN` in `.env` and run the setup script again. |
