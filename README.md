@@ -12,6 +12,7 @@ color, a buzzer and email.
 | Part | Role | Notes |
 |---|---|---|
 | Raspberry Pi 5 | main unit | built-in Wi-Fi, 40-pin GPIO, USB-C 5 V / 5 A PSU |
+| NVMe SSD on an M.2 adapter | system disk | connected to the Pi's PCIe port, the OS boots from it |
 | Sense HAT | sensors | HTS221 (humidity + temp.), LPS25HB (pressure + temp.), I2C |
 | Waveshare 2.4″ LCD | display | ILI9341, 240×320, SPI, 3.3 V |
 | Cytron Maker HAT Base | base board | 40-pin ribbon to the Pi, HAT header for the Sense HAT, buzzer, buttons |
@@ -59,23 +60,19 @@ Sense HAT ──I2C──► Python app (Pi 5) ──SPI──► LCD
 
 ## Installation
 
-On Raspberry Pi OS 64-bit (Bookworm) with SSH, I2C and SPI enabled
-(`sudo raspi-config` > Interface Options):
+On Raspberry Pi OS 64-bit (full guide from a blank NVMe SSD: [docs/pi-setup.md](docs/pi-setup.md)):
 
 ```bash
-sudo apt update
-sudo apt install -y git python3-venv python3-sense-hat
-
 git clone https://github.com/hnr015/wbudowane-czujniki.git
 cd wbudowane-czujniki
 
-# --system-site-packages so the venv can see sense-hat installed by apt
-python3 -m venv --system-site-packages .venv
-source .venv/bin/activate
-pip install -r requirements.txt
+./scripts/setup_pi.sh   # apt packages, SSH + I2C + SPI, groups, .venv, .env
+sudo reboot
 
-cp .env.example .env
-nano .env   # fill in the InfluxDB token and ThingSpeak credentials
+# after the reboot
+cd wbudowane-czujniki
+.venv/bin/python scripts/check_pi.py
+nano .env               # fill in the InfluxDB token and ThingSpeak credentials
 ```
 
 Installing InfluxDB and Grafana is covered by #7 and #9.
