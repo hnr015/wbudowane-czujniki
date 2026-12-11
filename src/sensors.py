@@ -1,20 +1,12 @@
 """Sense HAT reading: HTS221 (humidity + temperature) and LPS25HB (pressure + temperature).
 
-Run on the Pi from the repo root to print a validated reading every sampling interval:
-    .venv/bin/python -m src.sensors
+The reading loop is in src/main.py.
 """
 
 from __future__ import annotations
 
-import logging
-import time
 from dataclasses import dataclass
 from datetime import datetime, timezone
-
-from src.config import load_config
-from src.validation import Severity, Validator
-
-log = logging.getLogger(__name__)
 
 
 class SensorError(Exception):
@@ -62,50 +54,3 @@ class SenseHatSensors:
             )
         except Exception as exc:
             raise SensorError(f"Sense HAT read failed: {exc}") from exc
-
-
-def run(interval_s: float, validator: Validator) -> None:
-    """Read and validate the sensors every interval_s seconds, log readings and faults."""
-    sensors = SenseHatSensors()
-    log.info("Reading Sense HAT every %s s (Ctrl+C to stop)", interval_s)
-
-    next_at = time.monotonic()
-    while True:
-        try:
-            reading = sensors.read()
-        except SensorError as exc:
-            faults = validator.no_response(exc)
-        else:
-            log.info("%s", reading)
-            faults = validator.validate(reading)
-
-        for fault in faults:
-            level = logging.ERROR if fault.error.severity is Severity.ERROR else logging.WARNING
-            log.log(level, "%s", fault)
-
-        # Fixed rate: schedule from the previous slot, not from "now",
-        # so the interval does not drift by the time a read takes.
-        next_at += interval_s
-        now = time.monotonic()
-        if next_at < now:  # a read took longer than the interval
-            next_at = now
-        time.sleep(next_at - now)
-
-
-def main() -> None:
-    cfg = load_config()
-    logging.basicConfig(
-        level=cfg.get("logging", {}).get("level", "INFO"),
-        format="%(asctime)s %(levelname)s %(name)s: %(message)s",
-    )
-    try:
-        run(float(cfg["sampling"]["interval_s"]), Validator(cfg["validation"]))
-    except KeyboardInterrupt:
-        log.info("Stopped")
-    except SensorError as exc:
-        log.critical("%s", exc)
-        raise SystemExit(1) from exc
-
-
-if __name__ == "__main__":
-    main()
