@@ -1,0 +1,138 @@
+# Embedded Indoor Climate Monitoring System
+
+Project for course at the Wrocław University of Science and Technology.
+
+Every 10 s the device measures temperature, humidity and pressure. Readings are stored
+locally (InfluxDB + Grafana) and in the cloud (ThingSpeak) and shown on an LCD. When a
+threshold is exceeded, or the device detects its own fault, it warns with the screen
+color, a buzzer and email.
+
+## Hardware
+
+| Part | Role | Notes |
+|---|---|---|
+| Raspberry Pi 5 | main unit | built-in Wi-Fi, 40-pin GPIO, USB-C 5 V / 5 A PSU |
+| NVMe SSD on an M.2 adapter | system disk | connected to the Pi's PCIe port, the OS boots from it |
+| Sense HAT | sensors | HTS221 (humidity + temp.), LPS25HB (pressure + temp.), I2C |
+| Waveshare 2.4″ LCD | display | ILI9341, 240×320, SPI, 3.3 V |
+| Cytron Maker HAT Base | base board | 40-pin ribbon to the Pi, HAT header for the Sense HAT, buzzer, buttons |
+
+Assembly: **Pi → 40-pin ribbon → Maker HAT Base → Sense HAT on the HAT header**, LCD wired
+to the board's breakout pins. Keep the Sense HAT away from the CPU, since its heat skews
+the temperature reading.
+
+### Pinout
+
+| LCD pin | GPIO (BCM) | Physical pin | Notes |
+|---|---|---|---|
+| VCC | 3.3 V | 1 or 17 | |
+| GND | GND | 6 / 9 / … | |
+| DIN (MOSI) | BCM10 | 19 | SPI0 MOSI |
+| CLK (SCLK) | BCM11 | 23 | SPI0 SCLK |
+| CS | BCM7 (CE1) | 26 | **CE1**, not CE0 (CE0 = BCM8 is used by the Sense HAT) |
+| DC | BCM5 | 29 | |
+| RST | BCM6 | 31 | |
+| BL | BCM18 | 12 | hardware PWM (brightness) |
+
+| What | GPIO | Notes |
+|---|---|---|
+| Sense HAT | BCM 2, 3 (I2C) + 8, 23, 24, 25 | do not use these pins for anything else |
+| Buzzer (Maker HAT Base) | BCM26 | PWM via gpiozero |
+
+> RPi.GPIO does not work on the Pi 5. The project uses **gpiozero** and **spidev**.
+
+## Architecture
+
+```
+Sense HAT ──I2C──► Python app (Pi 5) ──SPI──► LCD
+                    │  every 10 s: read → validate → state → (buzzer)
+                    ├──► InfluxDB (every reading) ──► Grafana (charts, email alerts)
+                    └──► ThingSpeak (60 s averages, MQTT/TLS or REST)
+                          ▲
+                          └── after a network outage: backlog of averages from InfluxDB (bulk_update.json)
+```
+
+| Service | Where | Port | Role |
+|---|---|---|---|
+| InfluxDB 2.x | local on the Pi | 8086 | time-series storage, also the offline buffer |
+| Grafana | local on the Pi | 3000 | dashboards, email alerts (SMTP) |
+| ThingSpeak | cloud | 8883 (MQTT/TLS), HTTPS | cloud storage, online charts |
+
+## Installation
+
+On Raspberry Pi OS 64-bit (full guide from a blank NVMe SSD: [docs/pi-setup.md](docs/pi-setup.md)):
+
+```bash
+git clone https://github.com/hnr015/wbudowane-czujniki.git
+cd wbudowane-czujniki
+
+./scripts/setup_pi.sh   # apt packages, SSH + I2C + SPI, groups, .venv, .env
+sudo reboot
+
+# after the reboot
+cd wbudowane-czujniki
+.venv/bin/python scripts/check_pi.py
+nano .env               # fill in the InfluxDB token and ThingSpeak credentials
+```
+
+Then install InfluxDB (org, bucket `klimat` with 90 d retention, app token in `.env`),
+see [docs/influxdb.md](docs/influxdb.md):
+
+```bash
+./scripts/setup_influxdb.sh
+.venv/bin/python scripts/check_influxdb.py
+```
+
+Then Grafana with the data source and the climate dashboard, see [docs/grafana.md](docs/grafana.md):
+
+```bash
+./scripts/setup_grafana.sh   # then open http://klimat.local:3000 (first login admin / admin)
+```
+
+## Configuration
+
+- `.env`: secrets only (template in [.env.example](.env.example)). Never commit it.
+- [`config/config.yaml`](config/config.yaml): non-secret settings such as the sampling interval,
+  validation limits, the InfluxDB measurement and log level. Thresholds and pins are added
+  with the alarm and LCD modules.
+
+## Usage
+
+From the repo root on the Pi:
+
+```bash
+# Every sampling.interval_s (10 s): read the Sense HAT, validate, write to InfluxDB. Ctrl+C to stop.
+.venv/bin/python -m src.main
+
+# Sensors and validation only, nothing written (e.g. before InfluxDB is set up)
+.venv/bin/python -m src.main --no-storage
+```
+
+| Module | Role |
+|---|---|
+| [`src/main.py`](src/main.py) | main loop |
+| [`src/sensors.py`](src/sensors.py) | Sense HAT reading |
+| [`src/validation.py`](src/validation.py) | validation, error codes |
+| [`src/storage.py`](src/storage.py) | InfluxDB writes |
+| [`src/config.py`](src/config.py) | loads `config/config.yaml` |
+
+## Error codes
+
+| Code | Error | Detection | Severity |
+|---|---|---|---|
+| E01 | no sensor response | read raises, or a value is missing / NaN | error |
+| E02 | value out of sensor range | outside the datasheet range in `validation.ranges` | error |
+| E03 | frozen reading | a chip (HTS221 or LPS25HB) returns identical values `validation.frozen_readings` times in a row (30 = 5 min) | error |
+| E04 | temperature sensors disagree | \|T(HTS221) − T(LPS25HB)\| > `validation.max_temperature_diff` (3 °C) | warning |
+| E05 | InfluxDB write failed | storage client error | error |
+| E06 | no network / cloud send failed | connection error, non-200 response | warning |
+
+Sensor ranges used for E02:
+
+| Sensor | Quantity | Range |
+|---|---|---|
+| HTS221 | humidity | 0–100 % RH |
+| HTS221 | temperature | −40…120 °C |
+| LPS25HB | pressure | 260–1260 hPa |
+| LPS25HB | temperature | −30…105 °C |
+
