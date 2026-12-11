@@ -145,6 +145,7 @@ From the repo root on the Pi:
 | [`src/screen.py`](src/screen.py) | main LCD screen: state bar, measurements, reasons |
 | [`src/storage.py`](src/storage.py) | InfluxDB writes |
 | [`src/cloud.py`](src/cloud.py) | ThingSpeak: 60 s averages over MQTT/TLS |
+| [`src/buffer.py`](src/buffer.py) | offline buffer: missed windows from InfluxDB via `bulk_update.json` |
 | [`src/config.py`](src/config.py) | loads `config/config.yaml` |
 
 ## System states
@@ -207,7 +208,7 @@ app has written no readings for 5 min. SMTP settings and rules: [docs/grafana.md
 | E03 | frozen reading | a chip (HTS221 or LPS25HB) returns identical values `validation.frozen_readings` times in a row (30 = 5 min) | error |
 | E04 | temperature sensors disagree | \|T(HTS221) − T(LPS25HB)\| > `validation.max_temperature_diff` (3 °C) | warning |
 | E05 | InfluxDB write failed | storage client error | error |
-| E06 | no network / cloud send failed | no MQTT connection to ThingSpeak, login refused or publish failed | warning |
+| E06 | no network / cloud send failed | no MQTT connection to ThingSpeak, login refused, publish or backlog (`bulk_update.json`) failed | warning |
 
 Sensor ranges used for E02:
 

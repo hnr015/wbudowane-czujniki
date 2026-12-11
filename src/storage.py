@@ -89,5 +89,22 @@ class Storage:
             return [Fault(ErrorCode.STORAGE_WRITE, f"{type(exc).__name__}: {detail[:200]}")]
         return []
 
+    # Used by the offline buffer (src/buffer.py) to read window averages back
+
+    @property
+    def bucket(self) -> str:
+        return self._bucket
+
+    @property
+    def measurement(self) -> str:
+        return self._measurement
+
+    @property
+    def host(self) -> str:
+        return self._host
+
+    def query_api(self):
+        return self._client.query_api()
+
     def close(self) -> None:
         self._client.close()
