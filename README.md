@@ -104,20 +104,25 @@ From the repo root on the Pi:
 
 ```bash
 # Every sampling.interval_s (10 s): read the Sense HAT, validate, set the state,
-# write to InfluxDB, sound the buzzer on error. Ctrl+C to stop.
+# write to InfluxDB, update the LCD, sound the buzzer on error. Ctrl+C to stop.
 .venv/bin/python -m src.main
 
 # Sensors and validation only, nothing written (e.g. before InfluxDB is set up)
 .venv/bin/python -m src.main --no-storage
 
-# Without the buzzer (quiet testing)
+# Without the buzzer (quiet testing) / without the LCD
 .venv/bin/python -m src.main --no-buzzer
+.venv/bin/python -m src.main --no-lcd
 
 # Buzzer test: plays the alarm pattern once
 .venv/bin/python -m src.buzzer
 
 # LCD test: color bars and the orientation for 15 s
 .venv/bin/python -m src.lcd
+
+# Main screen demo on the LCD (normal / warning / error), or PNG previews without the LCD
+.venv/bin/python -m src.screen
+.venv/bin/python -m src.screen --png /tmp
 ```
 
 | Module | Role |
@@ -128,6 +133,7 @@ From the repo root on the Pi:
 | [`src/state.py`](src/state.py) | system state normal / warning / error, thresholds |
 | [`src/buzzer.py`](src/buzzer.py) | buzzer alarm in the error state (GPIO26, PWM) |
 | [`src/lcd.py`](src/lcd.py) | ILI9341 LCD driver (SPI, gpiozero) |
+| [`src/screen.py`](src/screen.py) | main LCD screen: state bar, measurements, reasons |
 | [`src/storage.py`](src/storage.py) | InfluxDB writes |
 | [`src/config.py`](src/config.py) | loads `config/config.yaml` |
 
@@ -159,6 +165,23 @@ then repeats them after 30 s of silence until the state leaves error. Warnings d
 sound it. The tone is PWM (2000 Hz, 50 % duty) from gpiozero; pattern and frequency are
 in `buzzer` in [`config/config.yaml`](config/config.yaml). If the buzzer cannot be opened
 (e.g. GPIO26 in use), the error is logged and the app keeps measuring without it.
+
+### LCD
+
+The main screen is redrawn after every reading:
+
+![Main screen in the three states](docs/img/screen.png)
+
+- state bar at the top: **green** normal, **yellow** warning, **red** error, with the time,
+- temperature (HTS221), humidity and pressure; a value outside its warning / critical range
+  is yellow / red, a missing value (E01) shows `--`,
+- at the bottom, what is wrong: error codes and crossed thresholds,
+- in the error state the whole screen turns red.
+
+The layout fits landscape (320×240, default) and portrait (240×320), see `lcd.rotation`
+in [`config/config.yaml`](config/config.yaml). If the LCD cannot be opened, the error is
+logged and the app keeps measuring without it. When the app stops, the display is turned
+off, so it never shows stale values.
 
 ### Email alerts
 

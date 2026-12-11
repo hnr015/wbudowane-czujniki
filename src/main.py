@@ -1,10 +1,12 @@
 """Main loop, every sampling interval: read the Sense HAT, validate, set the system
-state (normal / warning / error), store in InfluxDB, sound the buzzer on error.
+state (normal / warning / error), store in InfluxDB, update the LCD, sound the
+buzzer on error.
 
 Run on the Pi from the repo root:
     .venv/bin/python -m src.main               # normal run
     .venv/bin/python -m src.main --no-storage  # sensors + validation only, nothing written
     .venv/bin/python -m src.main --no-buzzer   # without the buzzer alarm
+    .venv/bin/python -m src.main --no-lcd      # without the LCD
 """
 
 from __future__ import annotations
@@ -16,6 +18,8 @@ from datetime import datetime, timezone
 
 from src.buzzer import Buzzer, BuzzerError
 from src.config import ConfigError, load_config
+from src.lcd import ILI9341, LcdError
+from src.screen import Screen
 from src.sensors import SenseHatSensors, SensorError
 from src.state import StateMachine
 from src.storage import Storage, StorageConfigError
@@ -30,14 +34,16 @@ def log_faults(faults) -> None:
         log.log(level, "%s", fault)
 
 
-def run(cfg: dict, storage: Storage | None, buzzer: Buzzer | None) -> None:
+def run(cfg: dict, storage: Storage | None, buzzer: Buzzer | None,
+        screen: Screen | None = None) -> None:
     interval_s = float(cfg["sampling"]["interval_s"])
     validator = Validator(cfg["validation"])
     states = StateMachine(cfg.get("state") or {})
     sensors = SenseHatSensors()
     log.info(
-        "Reading Sense HAT every %s s, storage %s, buzzer %s (Ctrl+C to stop)",
+        "Reading Sense HAT every %s s, storage %s, buzzer %s, LCD %s (Ctrl+C to stop)",
         interval_s, "InfluxDB" if storage else "off", "on" if buzzer else "off",
+        "on" if screen else "off",
     )
 
     next_at = time.monotonic()
@@ -61,6 +67,8 @@ def run(cfg: dict, storage: Storage | None, buzzer: Buzzer | None) -> None:
                 status = states.evaluate(reading, faults)
         log_faults(faults)
         states.apply(status)
+        if screen is not None:
+            screen.show(reading, status)
         if buzzer is not None:
             buzzer.update(status.state)
 
@@ -79,6 +87,8 @@ def main() -> None:
                         help="do not write to InfluxDB (sensor test)")
     parser.add_argument("--no-buzzer", action="store_true",
                         help="do not sound the buzzer in the error state")
+    parser.add_argument("--no-lcd", action="store_true",
+                        help="do not use the LCD")
     args = parser.parse_args()
 
     cfg = load_config()
@@ -89,6 +99,7 @@ def main() -> None:
 
     storage = None
     buzzer = None
+    screen = None
     try:
         if not args.no_storage:
             storage = Storage.from_env(cfg["storage"])
@@ -98,13 +109,21 @@ def main() -> None:
             except BuzzerError as exc:
                 # The buzzer is only one of the alarms: keep measuring without it
                 log.error("%s, running without the buzzer", exc)
-        run(cfg, storage, buzzer)
+        if not args.no_lcd:
+            try:
+                screen = Screen(ILI9341(cfg["lcd"]))
+            except LcdError as exc:
+                # The readings still go to InfluxDB and Grafana
+                log.error("%s, running without the LCD", exc)
+        run(cfg, storage, buzzer, screen)
     except KeyboardInterrupt:
         log.info("Stopped")
     except (SensorError, StorageConfigError, ConfigError) as exc:
         log.critical("%s", exc)
         raise SystemExit(1) from exc
     finally:
+        if screen is not None:
+            screen.close()  # display off: no stale values on the screen
         if buzzer is not None:
             buzzer.close()
         if storage is not None:
