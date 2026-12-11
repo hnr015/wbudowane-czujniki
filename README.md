@@ -80,5 +80,15 @@ Installing InfluxDB and Grafana is covered by #7 and #9.
 ## Configuration
 
 - `.env`: secrets only (template in [.env.example](.env.example)). Never commit it.
-- `config/config.yaml`: intervals, thresholds and pins (added with the sensor and alarm modules).
+- [`config/config.yaml`](config/config.yaml): non-secret settings such as the sampling interval
+  and log level. Thresholds and pins are added with the alarm and LCD modules.
+
+## Usage
+
+From the repo root on the Pi:
+
+```bash
+# Print a Sense HAT reading every sampling.interval_s (10 s), Ctrl+C to stop
+.venv/bin/python -m src.sensors
+```
 
