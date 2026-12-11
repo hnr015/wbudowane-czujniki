@@ -79,3 +79,95 @@ influx delete --bucket klimat \
 ```
 
 ThingSpeak cannot tell test data apart. Use `--no-cloud` unless the test is about the cloud.
+
+## 2. Network outage: offline buffer
+
+Checks that no measurement is lost when the network is down: during the outage the app
+shows E06 and keeps writing to InfluxDB; when the network is back, the missed 60 s windows
+go to ThingSpeak over REST (`bulk_update.json`) and live MQTT sending goes on (see
+[thingspeak.md > 7. Offline buffer](thingspeak.md#7-offline-buffer)).
+
+Two tools:
+
+- [`scripts/network_outage.sh`](../scripts/network_outage.sh) `[MINUTES] [--all]` turns
+  Wi-Fi off (`nmcli radio wifi off`; `--all`: all networking, Ethernet too) and back on by
+  itself after MINUTES (default 5). It runs detached, so it comes back even though the SSH
+  session drops. Times (UTC) go to `logs/network_outage.log`.
+- [`scripts/compare_thingspeak.py`](../scripts/compare_thingspeak.py) `[--hours H | --start
+  "YYYY-MM-DD HH:MM"] [--all]` lists every window: the mean temperature in InfluxDB and in
+  ThingSpeak, and how the entry arrived (`live (MQTT, +N s)` or `backlog (REST)`). At the
+  end: missing windows, duplicates, values that differ; exit code 1 if a window is missing
+  or duplicated. `--all` lists every window, not only the outage and the problems. A
+  private channel needs `TS_READ_API_KEY` in `.env`.
+
+### Before the test
+
+- ThingSpeak works (`.venv/bin/python scripts/check_thingspeak.py`) and InfluxDB too.
+- The app must keep running while SSH drops: start it in `tmux` (`sudo apt install tmux`,
+  then `tmux`, start the app, detach with Ctrl+B D, back with `tmux attach`), or with
+  `nohup` (output only in `logs/klimat.log`, stop with `pkill -INT -f src.main`):
+
+  ```bash
+  nohup .venv/bin/python -m src.main > /dev/null 2>&1 &
+  ```
+
+- If the Pi is also on Ethernet and SSH goes over it, Wi-Fi off does not drop SSH. Check
+  which interface has the default route: `ip route | grep default`. With Ethernet as the
+  default route, use `--all` (then SSH drops too).
+
+### Procedure
+
+1. Start the app, let it send live for at least 3 min (`ThingSpeak: sent ...` in the log).
+2. `./scripts/network_outage.sh 5`, SSH drops.
+3. Watch the LCD: within about 1–2 min the bar turns yellow with E06 (MQTT notices a dead
+   connection only by its keepalive, 60 s).
+4. After about 5 min the network is back. Reconnect over SSH and check the log:
+
+   ```bash
+   cat logs/network_outage.log
+   grep -E "ThingSpeak|E06" logs/klimat.log | tail -n 30
+   ```
+
+5. Wait 2 min, then compare (the channel shows the backlog right away, the comparison
+   needs the first live window after it):
+
+   ```bash
+   .venv/bin/python scripts/compare_thingspeak.py --hours 1
+   ```
+
+6. Screenshot the ThingSpeak channel chart around the outage, and the Grafana dashboard
+   (System state: a warning band during the outage).
+7. Repeat with a longer outage, e.g. `./scripts/network_outage.sh 30`.
+
+### Expected results
+
+- During the outage: `ThingSpeak: disconnected`, `E06 no network / cloud send failed`,
+  state `warning`, yellow LCD bar, no buzzer; once `ThingSpeak: not connected, average of
+  ... not sent (the offline buffer sends it later)` (the next windows wait for the backlog
+  quietly). Readings still go to InfluxDB (the Grafana dashboard has no gap).
+- After the network is back: `ThingSpeak: connected`, then within 15 s
+  `ThingSpeak backlog: sent N windows over REST (HH:MM-HH:MM UTC)`, `E06 cleared`, state
+  `normal`, then `ThingSpeak: sent ...` live again.
+- `compare_thingspeak.py`: the outage minutes show `backlog (REST)`, the rest
+  `live (MQTT, +N s)`; `Missing: 0, duplicates: 0`, exit code 0.
+- Grafana: the warning email needs 5 min of warning, so a 5 min outage may not trigger it.
+  With a longer outage the email can only go out after the network is back.
+
+**Known limit, the start of the outage:** ThingSpeak MQTT has QoS 0 only, with no
+confirmation. Until the keepalive notices the dead connection (up to 1–2 min), a window
+can be published into the dead socket: the app counts it as sent, so the backlog does not
+send it again. `compare_thingspeak.py` then shows 1 (rarely 2) missing windows right at the
+start of the outage, after them the backlog windows. Windows during the rest of the outage
+are not lost. Record it in the results, it is a property of MQTT QoS 0.
+
+### Results
+
+| Date | Outage (UTC, from `network_outage.log`) | Windows in the outage | Sent by backlog | Missing / duplicates | E06 / LCD as expected | Notes |
+|---|---|---|---|---|---|---|
+| | | | | | | |
+| | | | | | | |
+
+Verified on a PC with a stubbed InfluxDB and a local stub of the ThingSpeak feeds API:
+`compare_thingspeak.py` reports live and backlog entries, a missing window, a duplicate and
+a value that differs, and a refused read of a private channel. `network_outage.sh` was not
+run on a PC (it needs NetworkManager).
