@@ -83,7 +83,11 @@ see [docs/influxdb.md](docs/influxdb.md):
 .venv/bin/python scripts/check_influxdb.py
 ```
 
-Installing Grafana is covered by #9.
+Then Grafana with the data source and the climate dashboard, see [docs/grafana.md](docs/grafana.md):
+
+```bash
+./scripts/setup_grafana.sh   # then open http://klimat.local:3000 (first login admin / admin)
+```
 
 ## Configuration
 

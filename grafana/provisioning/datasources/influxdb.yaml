@@ -1,0 +1,20 @@
+# InfluxDB data source (Flux). Template: scripts/setup_grafana.sh fills in the
+# __PLACEHOLDERS__ from .env and installs the result to
+# /etc/grafana/provisioning/datasources/ (mode 640, the token stays off the repo).
+apiVersion: 1
+
+datasources:
+  - name: InfluxDB klimat
+    uid: influxdb-klimat
+    type: influxdb
+    access: proxy
+    url: __INFLUX_URL__
+    isDefault: true
+    editable: false
+    jsonData:
+      version: Flux
+      organization: __INFLUX_ORG__
+      defaultBucket: __INFLUX_BUCKET__
+    secureJsonData:
+      # Read-only token for the bucket (INFLUX_GRAFANA_TOKEN in .env)
+      token: __INFLUX_GRAFANA_TOKEN__
