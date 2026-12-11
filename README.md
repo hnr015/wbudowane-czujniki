@@ -123,6 +123,10 @@ From the repo root on the Pi:
 .venv/bin/python -m src.main --no-lcd
 .venv/bin/python -m src.main --no-cloud
 
+# Test mode: inject a sensor fault (E01-E04, thresholds), see docs/testing.md
+.venv/bin/python -m src.main --inject hot
+.venv/bin/python -m src.main --inject frozen --interval 1
+
 # Buzzer test: plays the alarm pattern once
 .venv/bin/python -m src.buzzer
 
@@ -146,6 +150,7 @@ From the repo root on the Pi:
 | [`src/storage.py`](src/storage.py) | InfluxDB writes |
 | [`src/cloud.py`](src/cloud.py) | ThingSpeak: 60 s averages over MQTT/TLS |
 | [`src/buffer.py`](src/buffer.py) | offline buffer: missed windows from InfluxDB via `bulk_update.json` |
+| [`src/testmode.py`](src/testmode.py) | test mode: sensor fault injection |
 | [`src/config.py`](src/config.py) | loads `config/config.yaml` |
 
 ### Main loop, logs and stopping

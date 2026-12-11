@@ -59,6 +59,7 @@ second precision:
 |---|---|---|---|
 | measurement | `climate` | | set in `config/config.yaml` (`storage.measurement`) |
 | tag | `host` | string | hostname of the Pi |
+| tag | `test` | string | `true` only for points written in test mode (`--inject`, [testing.md](testing.md)) |
 | field | `temperature` | float | °C, HTS221 (main value) |
 | field | `temperature_pressure` | float | °C, LPS25HB |
 | field | `humidity` | float | % RH, HTS221 |

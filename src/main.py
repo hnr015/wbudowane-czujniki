@@ -9,6 +9,7 @@ Run on the Pi from the repo root:
     .venv/bin/python -m src.main --no-buzzer   # without the buzzer alarm
     .venv/bin/python -m src.main --no-lcd      # without the LCD
     .venv/bin/python -m src.main --no-cloud    # without ThingSpeak
+    .venv/bin/python -m src.main --inject hot  # test mode: inject a sensor fault (src/testmode.py)
 
 Graceful shutdown: Ctrl+C (SIGINT) or `kill` / `systemctl stop` (SIGTERM) finish the
 current iteration, then every module is closed: MQTT disconnected, LCD off, buzzer
@@ -37,6 +38,7 @@ from src.screen import Screen
 from src.sensors import SenseHatSensors, SensorError
 from src.state import StateMachine
 from src.storage import Storage, StorageConfigError
+from src.testmode import MODES, FaultInjector
 from src.validation import Severity, Validator
 
 log = logging.getLogger("climate")
@@ -222,18 +224,31 @@ def main() -> None:
                         help="do not sound the buzzer in the error state")
     parser.add_argument("--no-lcd", action="store_true", help="do not use the LCD")
     parser.add_argument("--no-cloud", action="store_true", help="do not send to ThingSpeak")
+    test = parser.add_argument_group(
+        "test mode", "inject a sensor fault, see docs/testing.md. Faults: "
+        + "; ".join(f"{name}: {text}" for name, text in MODES.items()))
+    test.add_argument("--inject", choices=MODES, metavar="FAULT", help="fault to inject (list above)")
+    test.add_argument("--inject-after", type=float, default=30, metavar="S",
+                      help="start the fault after S seconds (default 30)")
+    test.add_argument("--inject-for", type=float, default=120, metavar="S",
+                      help="keep it for S seconds, 0 = until stopped (default 120)")
+    test.add_argument("--interval", type=float, metavar="S",
+                      help="override sampling.interval_s, e.g. 1 to reach E03 faster")
     args = parser.parse_args()
 
     cfg = load_config()
+    if args.interval:
+        cfg["sampling"]["interval_s"] = args.interval
     setup_logging(cfg.get("logging") or {})
-    log.info("Starting the indoor climate monitor")
+    log.info("Starting the indoor climate monitor%s", " in TEST MODE" if args.inject else "")
 
     storage = buzzer = screen = cloud = None
     app = None
     exit_code = 0
     try:
         if not args.no_storage:
-            storage = Storage.from_env(cfg["storage"])
+            # Test points are tagged, so they can be told apart / deleted later
+            storage = Storage.from_env(cfg["storage"], tags={"test": "true"} if args.inject else None)
         if not args.no_cloud:
             # With InfluxDB, the offline buffer sends missed windows later from it
             cloud = ThingSpeak.from_env(cfg["thingspeak"], storage)
@@ -250,6 +265,8 @@ def main() -> None:
                 # The readings still go to InfluxDB and Grafana
                 log.error("%s, running without the LCD", exc)
         app = App(cfg, storage, buzzer, screen, cloud)
+        if args.inject:
+            app.sensors = FaultInjector(app.sensors, args.inject, args.inject_after, args.inject_for)
         install_signal_handlers(app)
         if cloud is not None:
             cloud.start()
