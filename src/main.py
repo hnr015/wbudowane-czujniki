@@ -1,12 +1,13 @@
 """Main loop, every sampling interval: read the Sense HAT, validate, set the system
 state (normal / warning / error), store in InfluxDB, update the LCD, sound the
-buzzer on error.
+buzzer on error, send 60 s averages to ThingSpeak.
 
 Run on the Pi from the repo root:
     .venv/bin/python -m src.main               # normal run
     .venv/bin/python -m src.main --no-storage  # sensors + validation only, nothing written
     .venv/bin/python -m src.main --no-buzzer   # without the buzzer alarm
     .venv/bin/python -m src.main --no-lcd      # without the LCD
+    .venv/bin/python -m src.main --no-cloud    # without ThingSpeak
 """
 
 from __future__ import annotations
@@ -17,6 +18,7 @@ import time
 from datetime import datetime, timezone
 
 from src.buzzer import Buzzer, BuzzerError
+from src.cloud import CloudConfigError, ThingSpeak
 from src.config import ConfigError, load_config
 from src.lcd import ILI9341, LcdError
 from src.screen import Screen
@@ -35,15 +37,15 @@ def log_faults(faults) -> None:
 
 
 def run(cfg: dict, storage: Storage | None, buzzer: Buzzer | None,
-        screen: Screen | None = None) -> None:
+        screen: Screen | None = None, cloud: ThingSpeak | None = None) -> None:
     interval_s = float(cfg["sampling"]["interval_s"])
     validator = Validator(cfg["validation"])
     states = StateMachine(cfg.get("state") or {})
     sensors = SenseHatSensors()
     log.info(
-        "Reading Sense HAT every %s s, storage %s, buzzer %s, LCD %s (Ctrl+C to stop)",
+        "Reading Sense HAT every %s s, storage %s, buzzer %s, LCD %s, cloud %s (Ctrl+C to stop)",
         interval_s, "InfluxDB" if storage else "off", "on" if buzzer else "off",
-        "on" if screen else "off",
+        "on" if screen else "off", "ThingSpeak" if cloud else "off",
     )
 
     next_at = time.monotonic()
@@ -59,6 +61,8 @@ def run(cfg: dict, storage: Storage | None, buzzer: Buzzer | None,
             faults = validator.validate(reading)
             log.info("%s", reading)
 
+        if cloud is not None:  # E06 while ThingSpeak cannot be reached
+            faults += cloud.faults()
         status = states.evaluate(reading, faults)
         if storage is not None:
             write_faults = storage.write(timestamp, reading, faults, status.state)
@@ -71,6 +75,8 @@ def run(cfg: dict, storage: Storage | None, buzzer: Buzzer | None,
             screen.show(reading, status)
         if buzzer is not None:
             buzzer.update(status.state)
+        if cloud is not None:
+            cloud.add(timestamp, reading, status.state)
 
         # Fixed rate: schedule from the previous slot, not from "now",
         # so the interval does not drift by the time a read takes.
@@ -89,6 +95,8 @@ def main() -> None:
                         help="do not sound the buzzer in the error state")
     parser.add_argument("--no-lcd", action="store_true",
                         help="do not use the LCD")
+    parser.add_argument("--no-cloud", action="store_true",
+                        help="do not send to ThingSpeak")
     args = parser.parse_args()
 
     cfg = load_config()
@@ -100,9 +108,13 @@ def main() -> None:
     storage = None
     buzzer = None
     screen = None
+    cloud = None
     try:
         if not args.no_storage:
             storage = Storage.from_env(cfg["storage"])
+        if not args.no_cloud:
+            cloud = ThingSpeak.from_env(cfg["thingspeak"])
+            cloud.start()
         if not args.no_buzzer:
             try:
                 buzzer = Buzzer(cfg["buzzer"])
@@ -115,13 +127,15 @@ def main() -> None:
             except LcdError as exc:
                 # The readings still go to InfluxDB and Grafana
                 log.error("%s, running without the LCD", exc)
-        run(cfg, storage, buzzer, screen)
+        run(cfg, storage, buzzer, screen, cloud)
     except KeyboardInterrupt:
         log.info("Stopped")
-    except (SensorError, StorageConfigError, ConfigError) as exc:
+    except (SensorError, StorageConfigError, CloudConfigError, ConfigError) as exc:
         log.critical("%s", exc)
         raise SystemExit(1) from exc
     finally:
+        if cloud is not None:
+            cloud.close()
         if screen is not None:
             screen.close()  # display off: no stale values on the screen
         if buzzer is not None:

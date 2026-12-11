@@ -65,6 +65,9 @@ thingspeak:
   api_url: https://api.thingspeak.com
   # Give up on a connection / request after this many seconds
   timeout_s: 10
+  # Average the readings over this many seconds (windows follow the clock) and
+  # send one update per window. At least 15: the free account limit.
+  interval_s: 60
 
 lcd:
   # Waveshare 2.4" ILI9341 over SPI0. CS on CE1 (spidev 0.1), because CE0 is

@@ -111,15 +111,17 @@ From the repo root on the Pi:
 
 ```bash
 # Every sampling.interval_s (10 s): read the Sense HAT, validate, set the state,
-# write to InfluxDB, update the LCD, sound the buzzer on error. Ctrl+C to stop.
+# write to InfluxDB, update the LCD, sound the buzzer on error, send 60 s averages
+# to ThingSpeak. Ctrl+C to stop.
 .venv/bin/python -m src.main
 
 # Sensors and validation only, nothing written (e.g. before InfluxDB is set up)
 .venv/bin/python -m src.main --no-storage
 
-# Without the buzzer (quiet testing) / without the LCD
+# Without the buzzer (quiet testing) / without the LCD / without ThingSpeak
 .venv/bin/python -m src.main --no-buzzer
 .venv/bin/python -m src.main --no-lcd
+.venv/bin/python -m src.main --no-cloud
 
 # Buzzer test: plays the alarm pattern once
 .venv/bin/python -m src.buzzer
@@ -142,6 +144,7 @@ From the repo root on the Pi:
 | [`src/lcd.py`](src/lcd.py) | ILI9341 LCD driver (SPI, gpiozero) |
 | [`src/screen.py`](src/screen.py) | main LCD screen: state bar, measurements, reasons |
 | [`src/storage.py`](src/storage.py) | InfluxDB writes |
+| [`src/cloud.py`](src/cloud.py) | ThingSpeak: 60 s averages over MQTT/TLS |
 | [`src/config.py`](src/config.py) | loads `config/config.yaml` |
 
 ## System states
@@ -204,7 +207,7 @@ app has written no readings for 5 min. SMTP settings and rules: [docs/grafana.md
 | E03 | frozen reading | a chip (HTS221 or LPS25HB) returns identical values `validation.frozen_readings` times in a row (30 = 5 min) | error |
 | E04 | temperature sensors disagree | \|T(HTS221) − T(LPS25HB)\| > `validation.max_temperature_diff` (3 °C) | warning |
 | E05 | InfluxDB write failed | storage client error | error |
-| E06 | no network / cloud send failed | connection error, non-200 response | warning |
+| E06 | no network / cloud send failed | no MQTT connection to ThingSpeak, login refused or publish failed | warning |
 
 Sensor ranges used for E02:
 
