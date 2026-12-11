@@ -56,6 +56,25 @@ buzzer:
   pause_s: 0.2
   repeat_s: 30
 
+lcd:
+  # Waveshare 2.4" ILI9341 over SPI0. CS on CE1 (spidev 0.1), because CE0 is
+  # used by the Sense HAT. Pins are BCM numbers.
+  spi_bus: 0
+  spi_device: 1
+  # SPI clock. If the picture is garbled, try 16000000
+  spi_speed_hz: 32000000
+  dc_pin: 5
+  rst_pin: 6
+  bl_pin: 18
+  # Backlight 0..1 (PWM on bl_pin)
+  brightness: 1.0
+  # 0 / 180 = portrait 240x320, 90 / 270 = landscape 320x240
+  rotation: 90
+  # Color order of the panel: if red and blue are swapped, flip bgr.
+  # If the colors look inverted (white is black), flip invert.
+  bgr: true
+  invert: false
+
 logging:
   # DEBUG, INFO, WARNING, ERROR
   level: INFO

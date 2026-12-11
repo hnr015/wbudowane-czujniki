@@ -95,8 +95,8 @@ critical), see [docs/grafana.md](docs/grafana.md):
 
 - `.env`: secrets only (template in [.env.example](.env.example)). Never commit it.
 - [`config/config.yaml`](config/config.yaml): non-secret settings such as the sampling interval,
-  validation limits, the InfluxDB measurement, state thresholds, the buzzer and log level.
-  LCD pins are added with the LCD module.
+  validation limits, the InfluxDB measurement, state thresholds, the buzzer, the LCD
+  (pins, rotation, brightness) and log level.
 
 ## Usage
 
@@ -115,6 +115,9 @@ From the repo root on the Pi:
 
 # Buzzer test: plays the alarm pattern once
 .venv/bin/python -m src.buzzer
+
+# LCD test: color bars and the orientation for 15 s
+.venv/bin/python -m src.lcd
 ```
 
 | Module | Role |
@@ -124,6 +127,7 @@ From the repo root on the Pi:
 | [`src/validation.py`](src/validation.py) | validation, error codes |
 | [`src/state.py`](src/state.py) | system state normal / warning / error, thresholds |
 | [`src/buzzer.py`](src/buzzer.py) | buzzer alarm in the error state (GPIO26, PWM) |
+| [`src/lcd.py`](src/lcd.py) | ILI9341 LCD driver (SPI, gpiozero) |
 | [`src/storage.py`](src/storage.py) | InfluxDB writes |
 | [`src/config.py`](src/config.py) | loads `config/config.yaml` |
 

@@ -32,7 +32,9 @@ boots from NVMe with the default boot order. If it does not, see Troubleshooting
 
 With the power **off**: Pi → 40-pin ribbon → Maker HAT Base → Sense HAT on the HAT
 header. Keep the Sense HAT away from the CPU so its heat does not skew the temperature.
-The LCD is wired later (#15), see the pinout in the [README](../README.md#pinout).
+Then wire the LCD to the Maker HAT Base breakout pins, see the pinout in the
+[README](../README.md#pinout): VCC to 3.3 V (not 5 V), CS to CE1 (BCM7, physical pin 26),
+not CE0.
 
 ## 3. Connect over SSH
 
@@ -101,3 +103,7 @@ i2cdetect -y 1
 | `pip` fails building a package | Make sure `python3-dev` and `build-essential` are installed (the setup script does this). |
 | First pressure reading is `0` | Normal for the LPS25HB right after start, the next reading is valid. |
 | `RuntimeError: ... RPi.GPIO` | RPi.GPIO does not work on the Pi 5. Use gpiozero, never RPi.GPIO. |
+| LCD stays white or black | The controller gets no data: check DIN (MOSI, pin 19), CLK (pin 23), CS on CE1 (pin 26), DC (pin 29), RST (pin 31) and 3.3 V. Run `.venv/bin/python -m src.lcd` and read its error. |
+| LCD picture garbled or flickering | Lower `lcd.spi_speed_hz` in `config/config.yaml`, e.g. to `16000000` (long wires). |
+| LCD red and blue swapped / colors inverted / picture rotated | Flip `lcd.bgr` / `lcd.invert`, change `lcd.rotation` (0, 90, 180, 270) in `config/config.yaml`. |
+| LCD dark, but the picture is there | Backlight: check BL (pin 12, BCM18) and `lcd.brightness`. |

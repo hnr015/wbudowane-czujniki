@@ -28,7 +28,7 @@ MODULES = {
     "lgpio": "python3-lgpio (apt)",
     "spidev": "spidev",
     "PIL": "Pillow",
-    "luma.lcd": "luma.lcd",
+    "numpy": "numpy",
 }
 
 failed = 0
