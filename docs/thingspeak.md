@@ -92,7 +92,7 @@ to turn it off):
   network.
 - When the broker cannot be reached, the login is refused or a publish fails, the app
   reports **E06** (warning state, yellow bar, logged and stored in InfluxDB) and the window
-  is not sent. The offline buffer sends such windows later from InfluxDB.
+  is not sent live. The offline buffer (below) sends it later from InfluxDB.
 - Never more than one update per 15 s (free account limit), and `interval_s` below 15 is
   refused at start.
 
@@ -103,6 +103,51 @@ INFO climate.cloud: ThingSpeak: connected to mqtt3.thingspeak.com:8883
 INFO climate.cloud: ThingSpeak: sent 12:00 UTC, 6 readings: temperature=22.51, humidity=45.27, pressure=1012.35, state normal
 WARNING climate: E06 no network / cloud send failed: MQTT login refused: Bad user name or password
 ```
+
+## 7. Offline buffer
+
+[`src/buffer.py`](../src/buffer.py). Nothing is kept in memory: every reading is in InfluxDB
+anyway. The app only remembers the **start of the last window sent** in
+`data/thingspeak.json` (`thingspeak.state_file`, not in git), so it survives a restart.
+
+```
+network OK      live MQTT: 12:00 12:01 ──────────────────────── 12:05 12:06 …
+network down                    12:02 12:03 12:04 → E06, not sent, last sent = 12:01
+network back                    REST bulk_update.json: 12:02 12:03 12:04 → last sent = 12:04
+                                then live MQTT again from 12:05
+```
+
+1. A window is sent live over MQTT only if it directly follows the last window sent. Then
+   it becomes the last window sent.
+2. After a gap (no network, refused login, a crash or restart), new windows are not sent
+   live. When the broker is reachable again, the missing complete windows are computed
+   again in InfluxDB with the same 60 s buckets (`aggregateWindow`: mean of the values,
+   max of the state) and sent with `POST /channels/<id>/bulk_update.json`:
+   - up to 960 windows per request (free account), at least 15 s between requests
+     (MQTT and REST updates share this limit),
+   - each window with `created_at` = window end, the same time a live update arrives,
+   - only HTTP 200 with `{"success": true}` counts: REST confirms the delivery, which MQTT
+     with QoS 0 cannot. Then the last window sent moves on.
+3. When the backlog has caught up, live MQTT sending goes on. So every window reaches the
+   cloud once, in order, with unique timestamps.
+
+- Windows with no data in InfluxDB (the app was not running) are skipped.
+- Windows older than `thingspeak.backlog_max_hours` (168 h) are not sent.
+- A failed bulk request is E06 and is retried at the next reading (after 15 s).
+- With `--no-storage` there is no InfluxDB to read from: only live MQTT, gaps stay.
+
+Log lines:
+
+```
+WARNING climate.cloud: ThingSpeak: not connected, average of 12:02 UTC, 6 readings: … not sent (the offline buffer sends it later)
+INFO climate.cloud: ThingSpeak backlog: sent 3 windows over REST (12:02-12:04 UTC)
+INFO climate.cloud: ThingSpeak: sent 12:05 UTC, 6 readings: …
+```
+
+To test: start the app, after 2 min cut the internet for a few minutes but keep the local
+network, so SSH stays up: unplug the router's internet cable, or turn off mobile data on
+the phone hotspot. The LCD turns yellow (E06); after the internet is back the channel gets
+the missing minutes in one go.
 
 ## Free account limits
 
@@ -135,3 +180,6 @@ WARNING climate: E06 no network / cloud send failed: MQTT login refused: Bad use
 | `broker closed the connection` after publish | The channel is not authorized for the device, or Publish is not allowed: Devices > MQTT > the device > Edit. |
 | `REST update rejected: HTTP 200 '0'` | Another update in the last 15 s, or a wrong write API key. Wait 15 s and run again. |
 | `REST update rejected: HTTP 400` / `401` | Wrong `TS_WRITE_API_KEY`: channel > API Keys. |
+| `ThingSpeak backlog: bulk update rejected: HTTP 401` | Wrong `TS_WRITE_API_KEY`. Until it is fixed nothing is sent live either (the backlog must catch up first). |
+| `ThingSpeak backlog: cannot read InfluxDB` | InfluxDB is down (see E05), the backlog waits for it. |
+| Start sending from now, skip the backlog | Stop the app, delete `data/thingspeak.json`, start it again. |

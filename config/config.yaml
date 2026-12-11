@@ -68,6 +68,11 @@ thingspeak:
   # Average the readings over this many seconds (windows follow the clock) and
   # send one update per window. At least 15: the free account limit.
   interval_s: 60
+  # Offline buffer: start of the last window sent, kept across restarts
+  # (data/ is not in git). Missing windows are sent later from InfluxDB.
+  state_file: data/thingspeak.json
+  # Do not send windows older than this (e.g. after a week offline)
+  backlog_max_hours: 168
 
 lcd:
   # Waveshare 2.4" ILI9341 over SPI0. CS on CE1 (spidev 0.1), because CE0 is

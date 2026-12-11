@@ -113,7 +113,8 @@ def main() -> None:
         if not args.no_storage:
             storage = Storage.from_env(cfg["storage"])
         if not args.no_cloud:
-            cloud = ThingSpeak.from_env(cfg["thingspeak"])
+            # With InfluxDB, the offline buffer sends missed windows later from it
+            cloud = ThingSpeak.from_env(cfg["thingspeak"], storage)
             cloud.start()
         if not args.no_buzzer:
             try:
