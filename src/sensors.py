@@ -1,6 +1,6 @@
 """Sense HAT reading: HTS221 (humidity + temperature) and LPS25HB (pressure + temperature).
 
-Run on the Pi from the repo root to print a reading every sampling interval:
+Run on the Pi from the repo root to print a validated reading every sampling interval:
     .venv/bin/python -m src.sensors
 """
 
@@ -12,6 +12,7 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 
 from src.config import load_config
+from src.validation import Severity, Validator
 
 log = logging.getLogger(__name__)
 
@@ -63,17 +64,24 @@ class SenseHatSensors:
             raise SensorError(f"Sense HAT read failed: {exc}") from exc
 
 
-def run(interval_s: float) -> None:
-    """Read the sensors every interval_s seconds and log each reading."""
+def run(interval_s: float, validator: Validator) -> None:
+    """Read and validate the sensors every interval_s seconds, log readings and faults."""
     sensors = SenseHatSensors()
     log.info("Reading Sense HAT every %s s (Ctrl+C to stop)", interval_s)
 
     next_at = time.monotonic()
     while True:
         try:
-            log.info("%s", sensors.read())
+            reading = sensors.read()
         except SensorError as exc:
-            log.error("%s", exc)
+            faults = validator.no_response(exc)
+        else:
+            log.info("%s", reading)
+            faults = validator.validate(reading)
+
+        for fault in faults:
+            level = logging.ERROR if fault.error.severity is Severity.ERROR else logging.WARNING
+            log.log(level, "%s", fault)
 
         # Fixed rate: schedule from the previous slot, not from "now",
         # so the interval does not drift by the time a read takes.
@@ -91,7 +99,7 @@ def main() -> None:
         format="%(asctime)s %(levelname)s %(name)s: %(message)s",
     )
     try:
-        run(float(cfg["sampling"]["interval_s"]))
+        run(float(cfg["sampling"]["interval_s"]), Validator(cfg["validation"]))
     except KeyboardInterrupt:
         log.info("Stopped")
     except SensorError as exc:
