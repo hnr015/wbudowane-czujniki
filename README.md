@@ -127,6 +127,10 @@ From the repo root on the Pi:
 .venv/bin/python -m src.main --inject hot
 .venv/bin/python -m src.main --inject frozen --interval 1
 
+# Network outage test: Wi-Fi off for 5 min, then compare InfluxDB with ThingSpeak
+./scripts/network_outage.sh 5
+.venv/bin/python scripts/compare_thingspeak.py --hours 1
+
 # Buzzer test: plays the alarm pattern once
 .venv/bin/python -m src.buzzer
 

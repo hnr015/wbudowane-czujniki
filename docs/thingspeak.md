@@ -144,10 +144,7 @@ INFO climate.cloud: ThingSpeak backlog: sent 3 windows over REST (12:02-12:04 UT
 INFO climate.cloud: ThingSpeak: sent 12:05 UTC, 6 readings: …
 ```
 
-To test: start the app, after 2 min cut the internet for a few minutes but keep the local
-network, so SSH stays up: unplug the router's internet cable, or turn off mobile data on
-the phone hotspot. The LCD turns yellow (E06); after the internet is back the channel gets
-the missing minutes in one go.
+To test: [docs/testing.md > 2. Network outage](testing.md#2-network-outage-offline-buffer).
 
 ## Free account limits
 
