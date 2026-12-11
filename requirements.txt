@@ -17,7 +17,8 @@ requests>=2.31
 # GPIO (buzzer, LCD DC/RST/BL, buttons)
 gpiozero>=2.0
 
-# ILI9341 display over SPI
+# ILI9341 display over SPI (own driver in src/lcd.py, luma.lcd needs RPi.GPIO)
 spidev>=3.6
 Pillow>=10.0
-luma.lcd>=2.11
+# RGB565 conversion; on the Pi it comes from apt (python3-numpy, a sense-hat dependency)
+numpy>=1.24

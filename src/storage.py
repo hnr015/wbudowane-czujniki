@@ -22,6 +22,7 @@ from src.validation import QUANTITIES, ErrorCode, Fault
 
 if TYPE_CHECKING:
     from src.sensors import Reading
+    from src.state import State
 
 ENV_KEYS = ("INFLUX_URL", "INFLUX_TOKEN", "INFLUX_ORG", "INFLUX_BUCKET")
 
@@ -59,8 +60,8 @@ class Storage:
             timeout_s=float(cfg["timeout_s"]),
         )
 
-    def point(self, timestamp: datetime, reading: Reading | None, faults: list[Fault]) -> Point:
-        """One point per reading: valid values as float fields, error codes as a string field."""
+    def point(self, timestamp: datetime, reading: Reading | None, faults: list[Fault], state: State) -> Point:
+        """One point per reading: valid values as float fields, error codes and system state."""
         point = Point(self._measurement).tag("host", self._host).time(timestamp, WritePrecision.S)
         if reading is not None:
             for name in QUANTITIES:
@@ -70,12 +71,15 @@ class Storage:
                     point.field(name, float(value))
         # Always present, "" when the reading is fine, e.g. "E03,E04" otherwise.
         point.field("error_code", ",".join(sorted({f.error.code for f in faults})))
+        # 0 normal, 1 warning, 2 error (src/state.py)
+        point.field("state", int(state))
         return point
 
-    def write(self, timestamp: datetime, reading: Reading | None, faults: list[Fault]) -> list[Fault]:
+    def write(self, timestamp: datetime, reading: Reading | None, faults: list[Fault],
+              state: State) -> list[Fault]:
         """Write one point. Returns [E05 fault] if the write failed, else []."""
         try:
-            self._write_api.write(bucket=self._bucket, record=self.point(timestamp, reading, faults))
+            self._write_api.write(bucket=self._bucket, record=self.point(timestamp, reading, faults, state))
         except Exception as exc:
             status = getattr(exc, "status", None)
             if status:  # InfluxDB answered with an error, e.g. 401 bad token
@@ -84,6 +88,23 @@ class Storage:
                 detail = str(exc.args[-1]) if exc.args else str(exc)
             return [Fault(ErrorCode.STORAGE_WRITE, f"{type(exc).__name__}: {detail[:200]}")]
         return []
+
+    # Used by the offline buffer (src/buffer.py) to read window averages back
+
+    @property
+    def bucket(self) -> str:
+        return self._bucket
+
+    @property
+    def measurement(self) -> str:
+        return self._measurement
+
+    @property
+    def host(self) -> str:
+        return self._host
+
+    def query_api(self):
+        return self._client.query_api()
 
     def close(self) -> None:
         self._client.close()

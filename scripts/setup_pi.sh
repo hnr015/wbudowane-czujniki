@@ -22,7 +22,7 @@ sudo apt-get update
 # build spidev if no wheel matches.
 sudo apt-get install -y \
   git python3-venv python3-dev build-essential \
-  python3-sense-hat python3-lgpio \
+  python3-sense-hat python3-lgpio python3-numpy fonts-dejavu-core \
   i2c-tools
 
 echo "==> Interfaces: SSH, I2C, SPI"

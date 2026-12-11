@@ -1,0 +1,127 @@
+# Alert rules for the system state written by the app (field state, src/state.py).
+# Both are linked to the System state panel of the Indoor climate dashboard and
+# go to the klimat-email contact point (klimat-contact.yaml).
+#   warning:  state 1 for 5 minutes
+#   critical: state 2 for 1 minute, or no readings for 5 minutes (+1 minute)
+apiVersion: 1
+
+groups:
+  - orgId: 1
+    name: klimat
+    folder: Klimat
+    interval: 1m   # how often the rules are evaluated
+    rules:
+      - uid: klimat-state-warning
+        title: Climate warning
+        condition: C
+        data:
+          # A: system state (0 normal, 1 warning, 2 error) from the last 5 minutes
+          - refId: A
+            relativeTimeRange:
+              from: 300
+              to: 0
+            datasourceUid: influxdb-klimat
+            model:
+              refId: A
+              intervalMs: 1000
+              maxDataPoints: 43200
+              query: |-
+                from(bucket: v.defaultBucket)
+                  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)
+                  |> filter(fn: (r) => r._measurement == "climate" and r._field == "state")
+                  |> keep(columns: ["_time", "_value"])
+          # B: the last state
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              refId: B
+              datasource:
+                type: __expr__
+                uid: __expr__
+              type: reduce
+              expression: A
+              reducer: last
+              settings:
+                mode: dropNN
+          # C: the condition
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              datasource:
+                type: __expr__
+                uid: __expr__
+              type: threshold
+              expression: B
+              conditions:
+                - evaluator:
+                    type: within_range
+                    params: [0.5, 1.5]
+        dashboardUid: klimat-climate
+        panelId: 1
+        noDataState: OK
+        execErrState: Error
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Indoor climate: warning"
+          description: >-
+            The monitoring system has been in the warning state for 5 minutes: temperature or humidity is outside the warning range, the temperature sensors disagree (E04) or the cloud upload fails (E06). Details on the dashboard and in the app log.
+      - uid: klimat-state-critical
+        title: Climate critical
+        condition: C
+        data:
+          # A: system state (0 normal, 1 warning, 2 error) from the last 5 minutes
+          - refId: A
+            relativeTimeRange:
+              from: 300
+              to: 0
+            datasourceUid: influxdb-klimat
+            model:
+              refId: A
+              intervalMs: 1000
+              maxDataPoints: 43200
+              query: |-
+                from(bucket: v.defaultBucket)
+                  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)
+                  |> filter(fn: (r) => r._measurement == "climate" and r._field == "state")
+                  |> keep(columns: ["_time", "_value"])
+          # B: the last state
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              refId: B
+              datasource:
+                type: __expr__
+                uid: __expr__
+              type: reduce
+              expression: A
+              reducer: last
+              settings:
+                mode: dropNN
+          # C: the condition
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              datasource:
+                type: __expr__
+                uid: __expr__
+              type: threshold
+              expression: B
+              conditions:
+                - evaluator:
+                    type: gt
+                    params: [1.5]
+        dashboardUid: klimat-climate
+        panelId: 1
+        noDataState: Alerting
+        execErrState: Error
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Indoor climate: critical"
+          description: >-
+            The monitoring system is in the error state: temperature or humidity is outside the critical range, or a sensor or storage fault (E01, E02, E03, E05). The buzzer is sounding. This alert also fires when the app has written no readings for 5 minutes (app stopped). Details on the dashboard and in the app log.

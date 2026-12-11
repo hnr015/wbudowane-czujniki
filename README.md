@@ -72,7 +72,6 @@ sudo reboot
 # after the reboot
 cd wbudowane-czujniki
 .venv/bin/python scripts/check_pi.py
-nano .env               # fill in the InfluxDB token and ThingSpeak credentials
 ```
 
 Then install InfluxDB (org, bucket `klimat` with 90 d retention, app token in `.env`),
@@ -83,29 +82,56 @@ see [docs/influxdb.md](docs/influxdb.md):
 .venv/bin/python scripts/check_influxdb.py
 ```
 
-Then Grafana with the data source and the climate dashboard, see [docs/grafana.md](docs/grafana.md):
+Then Grafana with the data source, the climate dashboard and the email alerts (warning and
+critical), see [docs/grafana.md](docs/grafana.md):
 
 ```bash
-./scripts/setup_grafana.sh   # then open http://klimat.local:3000 (first login admin / admin)
+./scripts/setup_grafana.sh   # asks for the SMTP settings of the email alerts
+# then open http://klimat.local:3000 (first login admin / admin)
+```
+
+Then the ThingSpeak channel and MQTT device (created on the website, credentials in
+`.env`), see [docs/thingspeak.md](docs/thingspeak.md):
+
+```bash
+nano .env                                      # TS_CHANNEL_ID, TS_WRITE_API_KEY, TS_MQTT_*
+.venv/bin/python scripts/check_thingspeak.py   # MQTT login over TLS, --send-test to send
 ```
 
 ## Configuration
 
 - `.env`: secrets only (template in [.env.example](.env.example)). Never commit it.
 - [`config/config.yaml`](config/config.yaml): non-secret settings such as the sampling interval,
-  validation limits, the InfluxDB measurement and log level. Thresholds and pins are added
-  with the alarm and LCD modules.
+  validation limits, the InfluxDB measurement, state thresholds, the buzzer, the LCD
+  (pins, rotation, brightness), the ThingSpeak broker and log level.
 
 ## Usage
 
 From the repo root on the Pi:
 
 ```bash
-# Every sampling.interval_s (10 s): read the Sense HAT, validate, write to InfluxDB. Ctrl+C to stop.
+# Every sampling.interval_s (10 s): read the Sense HAT, validate, set the state,
+# write to InfluxDB, update the LCD, sound the buzzer on error, send 60 s averages
+# to ThingSpeak. Ctrl+C to stop.
 .venv/bin/python -m src.main
 
-# Sensors and validation only, nothing written (e.g. before InfluxDB is set up)
+# Without InfluxDB (e.g. before it is set up; no offline buffer then)
 .venv/bin/python -m src.main --no-storage
+
+# Without the buzzer (quiet testing) / without the LCD / without ThingSpeak
+.venv/bin/python -m src.main --no-buzzer
+.venv/bin/python -m src.main --no-lcd
+.venv/bin/python -m src.main --no-cloud
+
+# Buzzer test: plays the alarm pattern once
+.venv/bin/python -m src.buzzer
+
+# LCD test: color bars and the orientation for 15 s
+.venv/bin/python -m src.lcd
+
+# Main screen demo on the LCD (normal / warning / error), or PNG previews without the LCD
+.venv/bin/python -m src.screen
+.venv/bin/python -m src.screen --png /tmp
 ```
 
 | Module | Role |
@@ -113,8 +139,89 @@ From the repo root on the Pi:
 | [`src/main.py`](src/main.py) | main loop |
 | [`src/sensors.py`](src/sensors.py) | Sense HAT reading |
 | [`src/validation.py`](src/validation.py) | validation, error codes |
+| [`src/state.py`](src/state.py) | system state normal / warning / error, thresholds |
+| [`src/buzzer.py`](src/buzzer.py) | buzzer alarm in the error state (GPIO26, PWM) |
+| [`src/lcd.py`](src/lcd.py) | ILI9341 LCD driver (SPI, gpiozero) |
+| [`src/screen.py`](src/screen.py) | main LCD screen: state bar, measurements, reasons |
 | [`src/storage.py`](src/storage.py) | InfluxDB writes |
+| [`src/cloud.py`](src/cloud.py) | ThingSpeak: 60 s averages over MQTT/TLS |
+| [`src/buffer.py`](src/buffer.py) | offline buffer: missed windows from InfluxDB via `bulk_update.json` |
 | [`src/config.py`](src/config.py) | loads `config/config.yaml` |
+
+### Main loop, logs and stopping
+
+[`src/main.py`](src/main.py) runs all modules every `sampling.interval_s` (10 s), at a fixed
+rate:
+
+```
+read Sense HAT → validate (E01–E04) → ThingSpeak link (E06) → state → InfluxDB (E05)
+→ log → LCD → buzzer → ThingSpeak averages + backlog
+```
+
+- **Logs** go to the console and to `logs/klimat.log` (rotated at 1 MB, 5 old files kept,
+  see `logging` in [`config/config.yaml`](config/config.yaml)). A fault is logged when it
+  appears, again every 10 min while it stays (`still active`), and when it is `cleared`;
+  state changes are logged once. Follow it live with `tail -f logs/klimat.log`.
+- **Stopping:** Ctrl+C or `kill` / `systemctl stop` (SIGTERM) finish the current reading,
+  then close everything: MQTT disconnected, LCD off, buzzer silent, InfluxDB closed. The
+  last line sums up the run, e.g. `Stopped: ran 2 h 13 min, 798 readings, E06 x15`.
+  A second Ctrl+C stops at once.
+- **Errors:** a missing optional device (LCD, buzzer) is logged and the app runs without it.
+  An unexpected error in one reading is logged with its traceback and the loop goes on;
+  5 in a row stop the app.
+- **Exit codes:** 0 stopped, 1 configuration / start error or repeated errors (so a service
+  manager can restart it).
+
+## System states
+
+| State | When |
+|---|---|
+| **normal** (0) | readings valid and inside the warning thresholds |
+| **warning** (1) | a warning threshold crossed, or E04 / E06 |
+| **error** (2) | a critical threshold crossed, or E01 / E02 / E03 / E05 |
+
+The worst cause wins. The state is logged when it (or its cause) changes and written to
+InfluxDB with every reading (field `state`). Thresholds from `state.thresholds` in
+[`config/config.yaml`](config/config.yaml):
+
+| Quantity | Warning outside | Critical outside | Hysteresis |
+|---|---|---|---|
+| temperature (HTS221) | 18–26 °C | 15–30 °C | 0.5 °C |
+| humidity | 30–60 % RH | 20–70 % RH | 2 % RH |
+
+Pressure has no thresholds, only validation (E02). Hysteresis: after crossing a threshold,
+the value has to come back inside by the hysteresis before the state drops (e.g. a
+temperature warning above 26 °C ends at 25.5 °C or below), so the state does not flicker.
+
+### Buzzer
+
+In the **error** state the buzzer on the Maker HAT Base (GPIO26) plays 3 short beeps,
+then repeats them after 30 s of silence until the state leaves error. Warnings do not
+sound it. The tone is PWM (2000 Hz, 50 % duty) from gpiozero; pattern and frequency are
+in `buzzer` in [`config/config.yaml`](config/config.yaml). If the buzzer cannot be opened
+(e.g. GPIO26 in use), the error is logged and the app keeps measuring without it.
+
+### LCD
+
+The main screen is redrawn after every reading:
+
+![Main screen in the three states](docs/img/screen.png)
+
+- state bar at the top: **green** normal, **yellow** warning, **red** error, with the time,
+- temperature (HTS221), humidity and pressure; a value outside its warning / critical range
+  is yellow / red, a missing value (E01) shows `--`,
+- at the bottom, what is wrong: error codes and crossed thresholds,
+- in the error state the whole screen turns red.
+
+The layout fits landscape (320×240, default) and portrait (240×320), see `lcd.rotation`
+in [`config/config.yaml`](config/config.yaml). If the LCD cannot be opened, the error is
+logged and the app keeps measuring without it. When the app stops, the display is turned
+off, so it never shows stale values.
+
+### Email alerts
+
+Grafana emails when the state is **warning** for 5 min or **error** for 1 min, and when the
+app has written no readings for 5 min. SMTP settings and rules: [docs/grafana.md](docs/grafana.md#email-alerts).
 
 ## Error codes
 
@@ -125,7 +232,7 @@ From the repo root on the Pi:
 | E03 | frozen reading | a chip (HTS221 or LPS25HB) returns identical values `validation.frozen_readings` times in a row (30 = 5 min) | error |
 | E04 | temperature sensors disagree | \|T(HTS221) − T(LPS25HB)\| > `validation.max_temperature_diff` (3 °C) | warning |
 | E05 | InfluxDB write failed | storage client error | error |
-| E06 | no network / cloud send failed | connection error, non-200 response | warning |
+| E06 | no network / cloud send failed | no MQTT connection to ThingSpeak, login refused, publish or backlog (`bulk_update.json`) failed | warning |
 
 Sensor ranges used for E02:
 

@@ -24,6 +24,81 @@ validation:
   # E04: max allowed |T(HTS221) - T(LPS25HB)|, °C
   max_temperature_diff: 3.0
 
+state:
+  # Comfort thresholds [min, max]: outside warning = warning state, outside
+  # critical = error state. Error codes set the state too: E04 and E06 give
+  # warning, E01, E02, E03 and E05 give error.
+  # Hysteresis: after crossing a threshold, the value has to come back inside
+  # by this much before the state drops, so it does not flicker.
+  # The Grafana dashboard colors use the same values, change both
+  # (grafana/dashboards/climate.json).
+  thresholds:
+    temperature:          # HTS221, °C
+      warning: [18, 26]
+      critical: [15, 30]
+      hysteresis: 0.5
+    humidity:             # % RH
+      warning: [30, 60]
+      critical: [20, 70]
+      hysteresis: 2
+
+buzzer:
+  # Maker HAT Base buzzer, BCM pin
+  pin: 26
+  # Sounds only in the error state. Tone (PWM) frequency in Hz: a piezo buzzer
+  # is loudest around 2000-4000
+  frequency_hz: 2000
+  # Alarm: `beeps` beeps of beep_s seconds with pause_s between them, then
+  # repeat_s seconds of silence and again, while the state stays error
+  # (repeat_s 0 = only once)
+  beeps: 3
+  beep_s: 0.2
+  pause_s: 0.2
+  repeat_s: 30
+
+thingspeak:
+  # Cloud copy of the readings (docs/thingspeak.md). Credentials are in .env (TS_*).
+  # Channel fields: field1 temperature, field2 humidity, field3 pressure, field4 state
+  mqtt_host: mqtt3.thingspeak.com
+  # 8883 = MQTT over TLS (encrypted). 1883 would send everything in plain text.
+  mqtt_port: 8883
+  api_url: https://api.thingspeak.com
+  # Give up on a connection / request after this many seconds
+  timeout_s: 10
+  # Average the readings over this many seconds (windows follow the clock) and
+  # send one update per window. At least 15: the free account limit.
+  interval_s: 60
+  # Offline buffer: start of the last window sent, kept across restarts
+  # (data/ is not in git). Missing windows are sent later from InfluxDB.
+  state_file: data/thingspeak.json
+  # Do not send windows older than this (e.g. after a week offline)
+  backlog_max_hours: 168
+
+lcd:
+  # Waveshare 2.4" ILI9341 over SPI0. CS on CE1 (spidev 0.1), because CE0 is
+  # used by the Sense HAT. Pins are BCM numbers.
+  spi_bus: 0
+  spi_device: 1
+  # SPI clock. If the picture is garbled, try 16000000
+  spi_speed_hz: 32000000
+  dc_pin: 5
+  rst_pin: 6
+  bl_pin: 18
+  # Backlight 0..1 (PWM on bl_pin)
+  brightness: 1.0
+  # 0 / 180 = portrait 240x320, 90 / 270 = landscape 320x240
+  rotation: 90
+  # Color order of the panel: if red and blue are swapped, flip bgr.
+  # If the colors look inverted (white is black), flip invert.
+  bgr: true
+  invert: false
+
 logging:
   # DEBUG, INFO, WARNING, ERROR
   level: INFO
+  # Also write the log to this file, rotated (logs/ is not in git). "" = console
+  # only. Under systemd the console goes to the journal anyway.
+  file: logs/klimat.log
+  # Rotate at this size, keep this many old files (1 MB is about a day at INFO)
+  max_bytes: 1000000
+  backups: 5

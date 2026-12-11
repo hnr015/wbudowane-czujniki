@@ -1,9 +1,11 @@
 #!/usr/bin/env bash
-# Install Grafana OSS on the Pi and provision the InfluxDB data source and the
-# climate dashboard from this repo. Safe to run again (re-provisions everything).
+# Install Grafana OSS on the Pi and provision the InfluxDB data source, the
+# climate dashboard and the email alerts from this repo. Safe to run again
+# (re-provisions everything, asks for the email settings only the first time).
 # Needs InfluxDB set up first: ./scripts/setup_influxdb.sh
 # Run on the Pi from the repo root, as your normal user:
-#   ./scripts/setup_grafana.sh
+#   ./scripts/setup_grafana.sh           # install / update
+#   ./scripts/setup_grafana.sh --email   # change the SMTP and alert email settings
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
@@ -15,6 +17,18 @@ KEYRING=/etc/apt/keyrings/grafana.asc
 PROVISIONING=/etc/grafana/provisioning
 DASHBOARDS=/var/lib/grafana/dashboards/klimat
 GRAFANA_URL=http://localhost:3000
+# SMTP settings and the alert recipient: secrets, kept out of the repo, root only.
+# systemd reads it (as root) and passes the values to Grafana as environment
+# variables (GF_SMTP_* = the [smtp] section of grafana.ini).
+ALERTS_ENV=/etc/grafana/klimat-alerts.env
+DROPIN=/etc/systemd/system/grafana-server.service.d/klimat-alerts.conf
+
+EMAIL_SETUP=0
+case "${1:-}" in
+  "") ;;
+  --email) EMAIL_SETUP=1 ;;
+  *) echo "Usage: $0 [--email]" >&2; exit 1 ;;
+esac
 
 if [[ $EUID -eq 0 ]]; then
   echo "Run as your normal user, not root (the script calls sudo where needed)." >&2
@@ -28,6 +42,11 @@ env_set() {
   else
     echo "$1=$2" >> .env
   fi
+}
+ask() {  # ask "question" [default]: prints the answer (prompt goes to stderr)
+  local reply
+  read -r -p "    $1${2:+ [$2]}: " reply
+  echo "${reply:-${2:-}}"
 }
 json_field() { python3 -c "import json,sys; d=json.load(sys.stdin); d=d[0] if isinstance(d,list) else d; print(d['$1'])"; }
 
@@ -68,7 +87,9 @@ GRAFANA_TOKEN=$(env_get INFLUX_GRAFANA_TOKEN)
 
 echo "==> Provisioning: data source, dashboard provider, dashboards"
 tmp=$(mktemp)
-trap 'rm -f "$tmp"' EXIT
+tmp_env=$(mktemp)
+trap 'rm -f "$tmp" "$tmp_env"' EXIT
+chmod 600 "$tmp_env"
 chmod 600 "$tmp"
 sed -e "s|__INFLUX_URL__|$URL|" \
     -e "s|__INFLUX_ORG__|$ORG|" \
@@ -81,6 +102,63 @@ sudo install -m 644 grafana/provisioning/dashboards/klimat.yaml "$PROVISIONING/d
 sudo install -d -m 755 -o grafana -g grafana "$DASHBOARDS"
 sudo install -m 644 -o grafana -g grafana grafana/dashboards/*.json "$DASHBOARDS/"
 
+echo "==> Email alerts (SMTP)"
+configure_email() {
+  cat <<'TXT'
+    Grafana sends the alert emails through an SMTP server. For Gmail:
+      server smtp.gmail.com:587, user = your Gmail address,
+      password = an app password (Google account > Security > 2-Step Verification
+      > App passwords), not your normal password.
+TXT
+  local host user pass from to
+  host=$(ask "SMTP server host:port" "smtp.gmail.com:587")
+  user=$(ask "SMTP user (login)")
+  read -r -s -p "    SMTP password (hidden): " pass
+  echo >&2
+  if [[ $host == *gmail* ]]; then pass=${pass// /}; fi  # Google shows it in groups of 4
+  from=$(ask "Send from address" "$user")
+  to=$(ask "Send alerts to (several: separate with ;)" "$user")
+  for value in "$host" "$user" "$pass" "$from" "$to"; do
+    if [[ -z $value || $value == *"'"* ]]; then
+      echo "Empty value or a ' character: not supported, run again with --email." >&2
+      exit 1
+    fi
+  done
+  cat > "$tmp_env" <<ENV
+# Written by scripts/setup_grafana.sh, change with: ./scripts/setup_grafana.sh --email
+GF_SMTP_ENABLED=true
+GF_SMTP_HOST='$host'
+GF_SMTP_USER='$user'
+GF_SMTP_PASSWORD='$pass'
+GF_SMTP_FROM_ADDRESS='$from'
+GF_SMTP_FROM_NAME='Indoor climate'
+# Links in the emails point here
+GF_SERVER_ROOT_URL='http://$(hostname).local:3000/'
+# Recipient(s), used by grafana/provisioning/alerting/klimat-contact.yaml
+KLIMAT_ALERT_EMAIL='$to'
+ENV
+  sudo install -m 600 -o root -g root "$tmp_env" "$ALERTS_ENV"
+}
+
+if [[ $EMAIL_SETUP -eq 1 ]]; then
+  configure_email
+elif ! sudo test -f "$ALERTS_ENV"; then
+  reply=n
+  if [[ -t 0 ]]; then read -r -p "    Set up email alerts now? [Y/n] " reply; reply=${reply:-y}; fi
+  if [[ $reply =~ ^[Yy] ]]; then configure_email; fi
+fi
+
+if sudo test -f "$ALERTS_ENV"; then
+  sudo install -d -m 755 "$(dirname "$DROPIN")" "$PROVISIONING/alerting"
+  printf '[Service]\nEnvironmentFile=%s\n' "$ALERTS_ENV" | sudo tee "$DROPIN" > /dev/null
+  sudo install -m 644 grafana/provisioning/alerting/*.yaml "$PROVISIONING/alerting/"
+  echo "    alerts installed, recipient: $(sudo sed -n "s/^KLIMAT_ALERT_EMAIL='\(.*\)'$/\1/p" "$ALERTS_ENV")"
+else
+  # Without the settings the contact point has no address and Grafana would not start
+  sudo rm -f "$DROPIN" "$PROVISIONING"/alerting/klimat-*.yaml
+  echo "    skipped, set up later with: ./scripts/setup_grafana.sh --email"
+fi
+
 echo "==> Service (restart loads the provisioning)"
 sudo systemctl daemon-reload
 sudo systemctl enable grafana-server
@@ -89,11 +167,15 @@ for _ in $(seq 60); do
   curl -fs "$GRAFANA_URL/api/health" > /dev/null && break
   sleep 1
 done
-curl -fs "$GRAFANA_URL/api/health" > /dev/null || { echo "Grafana is not responding on $GRAFANA_URL" >&2; exit 1; }
+if ! curl -fs "$GRAFANA_URL/api/health" > /dev/null; then
+  echo "Grafana is not responding on $GRAFANA_URL. Log: journalctl -u grafana-server -e" >&2
+  exit 1
+fi
 
 cat <<EOF
 
 Done. Grafana: http://$(hostname).local:3000
 First login: admin / admin, then set a new password.
 Dashboard: Dashboards > Klimat > Indoor climate
+Alert rules: Alerting > Alert rules > Klimat (only with email alerts set up)
 EOF
