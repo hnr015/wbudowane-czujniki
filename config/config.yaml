@@ -42,6 +42,20 @@ state:
       critical: [20, 70]
       hysteresis: 2
 
+buzzer:
+  # Maker HAT Base buzzer, BCM pin
+  pin: 26
+  # Sounds only in the error state. Tone (PWM) frequency in Hz: a piezo buzzer
+  # is loudest around 2000-4000
+  frequency_hz: 2000
+  # Alarm: `beeps` beeps of beep_s seconds with pause_s between them, then
+  # repeat_s seconds of silence and again, while the state stays error
+  # (repeat_s 0 = only once)
+  beeps: 3
+  beep_s: 0.2
+  pause_s: 0.2
+  repeat_s: 30
+
 logging:
   # DEBUG, INFO, WARNING, ERROR
   level: INFO

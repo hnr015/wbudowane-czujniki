@@ -93,8 +93,8 @@ Then Grafana with the data source and the climate dashboard, see [docs/grafana.m
 
 - `.env`: secrets only (template in [.env.example](.env.example)). Never commit it.
 - [`config/config.yaml`](config/config.yaml): non-secret settings such as the sampling interval,
-  validation limits, the InfluxDB measurement, state thresholds and log level. Pins are added
-  with the buzzer and LCD modules.
+  validation limits, the InfluxDB measurement, state thresholds, the buzzer and log level.
+  LCD pins are added with the LCD module.
 
 ## Usage
 
@@ -102,11 +102,17 @@ From the repo root on the Pi:
 
 ```bash
 # Every sampling.interval_s (10 s): read the Sense HAT, validate, set the state,
-# write to InfluxDB. Ctrl+C to stop.
+# write to InfluxDB, sound the buzzer on error. Ctrl+C to stop.
 .venv/bin/python -m src.main
 
 # Sensors and validation only, nothing written (e.g. before InfluxDB is set up)
 .venv/bin/python -m src.main --no-storage
+
+# Without the buzzer (quiet testing)
+.venv/bin/python -m src.main --no-buzzer
+
+# Buzzer test: plays the alarm pattern once
+.venv/bin/python -m src.buzzer
 ```
 
 | Module | Role |
@@ -115,6 +121,7 @@ From the repo root on the Pi:
 | [`src/sensors.py`](src/sensors.py) | Sense HAT reading |
 | [`src/validation.py`](src/validation.py) | validation, error codes |
 | [`src/state.py`](src/state.py) | system state normal / warning / error, thresholds |
+| [`src/buzzer.py`](src/buzzer.py) | buzzer alarm in the error state (GPIO26, PWM) |
 | [`src/storage.py`](src/storage.py) | InfluxDB writes |
 | [`src/config.py`](src/config.py) | loads `config/config.yaml` |
 
@@ -138,6 +145,14 @@ InfluxDB with every reading (field `state`). Thresholds from `state.thresholds` 
 Pressure has no thresholds, only validation (E02). Hysteresis: after crossing a threshold,
 the value has to come back inside by the hysteresis before the state drops (e.g. a
 temperature warning above 26 °C ends at 25.5 °C or below), so the state does not flicker.
+
+### Buzzer
+
+In the **error** state the buzzer on the Maker HAT Base (GPIO26) plays 3 short beeps,
+then repeats them after 30 s of silence until the state leaves error. Warnings do not
+sound it. The tone is PWM (2000 Hz, 50 % duty) from gpiozero; pattern and frequency are
+in `buzzer` in [`config/config.yaml`](config/config.yaml). If the buzzer cannot be opened
+(e.g. GPIO26 in use), the error is logged and the app keeps measuring without it.
 
 ## Error codes
 
