@@ -56,6 +56,16 @@ buzzer:
   pause_s: 0.2
   repeat_s: 30
 
+thingspeak:
+  # Cloud copy of the readings (docs/thingspeak.md). Credentials are in .env (TS_*).
+  # Channel fields: field1 temperature, field2 humidity, field3 pressure, field4 state
+  mqtt_host: mqtt3.thingspeak.com
+  # 8883 = MQTT over TLS (encrypted). 1883 would send everything in plain text.
+  mqtt_port: 8883
+  api_url: https://api.thingspeak.com
+  # Give up on a connection / request after this many seconds
+  timeout_s: 10
+
 lcd:
   # Waveshare 2.4" ILI9341 over SPI0. CS on CE1 (spidev 0.1), because CE0 is
   # used by the Sense HAT. Pins are BCM numbers.

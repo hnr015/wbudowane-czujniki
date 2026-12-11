@@ -72,7 +72,6 @@ sudo reboot
 # after the reboot
 cd wbudowane-czujniki
 .venv/bin/python scripts/check_pi.py
-nano .env               # fill in the InfluxDB token and ThingSpeak credentials
 ```
 
 Then install InfluxDB (org, bucket `klimat` with 90 d retention, app token in `.env`),
@@ -91,12 +90,20 @@ critical), see [docs/grafana.md](docs/grafana.md):
 # then open http://klimat.local:3000 (first login admin / admin)
 ```
 
+Then the ThingSpeak channel and MQTT device (created on the website, credentials in
+`.env`), see [docs/thingspeak.md](docs/thingspeak.md):
+
+```bash
+nano .env                                      # TS_CHANNEL_ID, TS_WRITE_API_KEY, TS_MQTT_*
+.venv/bin/python scripts/check_thingspeak.py   # MQTT login over TLS, --send-test to send
+```
+
 ## Configuration
 
 - `.env`: secrets only (template in [.env.example](.env.example)). Never commit it.
 - [`config/config.yaml`](config/config.yaml): non-secret settings such as the sampling interval,
   validation limits, the InfluxDB measurement, state thresholds, the buzzer, the LCD
-  (pins, rotation, brightness) and log level.
+  (pins, rotation, brightness), the ThingSpeak broker and log level.
 
 ## Usage
 
