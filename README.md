@@ -115,7 +115,7 @@ From the repo root on the Pi:
 # to ThingSpeak. Ctrl+C to stop.
 .venv/bin/python -m src.main
 
-# Sensors and validation only, nothing written (e.g. before InfluxDB is set up)
+# Without InfluxDB (e.g. before it is set up; no offline buffer then)
 .venv/bin/python -m src.main --no-storage
 
 # Without the buzzer (quiet testing) / without the LCD / without ThingSpeak
@@ -147,6 +147,30 @@ From the repo root on the Pi:
 | [`src/cloud.py`](src/cloud.py) | ThingSpeak: 60 s averages over MQTT/TLS |
 | [`src/buffer.py`](src/buffer.py) | offline buffer: missed windows from InfluxDB via `bulk_update.json` |
 | [`src/config.py`](src/config.py) | loads `config/config.yaml` |
+
+### Main loop, logs and stopping
+
+[`src/main.py`](src/main.py) runs all modules every `sampling.interval_s` (10 s), at a fixed
+rate:
+
+```
+read Sense HAT → validate (E01–E04) → ThingSpeak link (E06) → state → InfluxDB (E05)
+→ log → LCD → buzzer → ThingSpeak averages + backlog
+```
+
+- **Logs** go to the console and to `logs/klimat.log` (rotated at 1 MB, 5 old files kept,
+  see `logging` in [`config/config.yaml`](config/config.yaml)). A fault is logged when it
+  appears, again every 10 min while it stays (`still active`), and when it is `cleared`;
+  state changes are logged once. Follow it live with `tail -f logs/klimat.log`.
+- **Stopping:** Ctrl+C or `kill` / `systemctl stop` (SIGTERM) finish the current reading,
+  then close everything: MQTT disconnected, LCD off, buzzer silent, InfluxDB closed. The
+  last line sums up the run, e.g. `Stopped: ran 2 h 13 min, 798 readings, E06 x15`.
+  A second Ctrl+C stops at once.
+- **Errors:** a missing optional device (LCD, buzzer) is logged and the app runs without it.
+  An unexpected error in one reading is logged with its traceback and the loop goes on;
+  5 in a row stop the app.
+- **Exit codes:** 0 stopped, 1 configuration / start error or repeated errors (so a service
+  manager can restart it).
 
 ## System states
 
