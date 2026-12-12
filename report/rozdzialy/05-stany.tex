@@ -1,0 +1,123 @@
+\section{Stany systemu i sygnalizacja}
+\label{sec:stany}
+
+\subsection{Stany}
+
+Po każdym pomiarze moduł \kod{state.py} wyznacza stan systemu
+(tabela~\ref{tab:stany}). Stan zależy od dwóch źródeł: kodów błędów
+(tabela~\ref{tab:kody}) i progów komfortu (tabela~\ref{tab:progi}). Decyduje najgorsza
+przyczyna.
+
+\begin{table}[H]
+  \centering
+  \caption{Stany systemu}
+  \label{tab:stany}
+  \begin{tabularx}{\linewidth}{llLL}
+    \toprule
+    Stan & Wartość & Kiedy & Reakcja \\
+    \midrule
+    normalny & 0 & pomiary poprawne i w progach ostrzegawczych & zielony pasek LCD \\
+    ostrzeżenie & 1 & przekroczony próg ostrzegawczy albo E04, E06 & żółty pasek, e-mail po \qty{5}{\minute} \\
+    błąd & 2 & przekroczony próg krytyczny albo E01, E02, E03, E05 & czerwony ekran, brzęczyk, e-mail po \qty{1}{\minute} \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\begin{table}[H]
+  \centering
+  \caption{Progi komfortu (\kod{state.thresholds})}
+  \label{tab:progi}
+  \begin{tabular}{llll}
+    \toprule
+    Wielkość & Ostrzeżenie poza & Stan krytyczny poza & Histereza \\
+    \midrule
+    temperatura (HTS221) & \qtyrange{18}{26}{\celsius} & \qtyrange{15}{30}{\celsius} & \qty{0.5}{\celsius} \\
+    wilgotność & \qtyrange{30}{60}{\rh} & \qtyrange{20}{70}{\rh} & \qty{2}{\rh} \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+Ciśnienie nie ma progów komfortu, podlega tylko walidacji (E02).
+
+\paragraph{Histereza.} Po przekroczeniu progu wartość musi wrócić do zakresu o wielkość
+histerezy, zanim stan się obniży. Ostrzeżenie o temperaturze powyżej
+\qty{26}{\celsius} kończy się więc dopiero przy \qty{25.5}{\celsius} lub mniej. Bez
+histerezy wartość wahająca się wokół progu (szum czujnika $\pm$ kilka setnych stopnia)
+przełączałaby stan przy każdym pomiarze, a z nim kolor ekranu, brzęczyk i e-maile.
+
+Stan jest zapisywany w InfluxDB z każdym pomiarem (pole \kod{state}), a jego zmiana
+(lub zmiana przyczyny) jest zapisywana w logu jeden raz.
+
+\subsection{Wyświetlacz LCD}
+\label{sec:lcd}
+
+\paragraph{Sterownik.} Moduł \kod{lcd.py} to własny sterownik kontrolera ILI9341~\cite{ili9341}
+oparty na \kod{spidev} i \kod{gpiozero}:
+
+\begin{itemize}
+  \item magistrala SPI0, urządzenie 0.1 (linia CE1), zegar \qty{32}{\mega\hertz},
+  \item linia DC rozróżnia bajty: stan niski to komenda, stan wysoki to dane,
+  \item inicjalizacja: reset sprzętowy (RST), reset programowy, standardowa sekwencja
+        ustawień zasilania, VCOM, częstotliwości odświeżania i gamma, format piksela
+        RGB565, wyjście z uśpienia, włączenie wyświetlania,
+  \item orientację ustawia rejestr MADCTL (zamiana wierszy i kolumn, odbicia); domyślnie
+        poziomo, $320\times240$,
+  \item klatka: okno kolumn i wierszy (komendy \kod{0x2A}, \kod{0x2B}), zapis pamięci
+        (\kod{0x2C}) i piksele RGB565, 2 bajty na piksel, czyli
+        $320 \cdot 240 \cdot 2 = \qty{153600}{\byte}$ na klatkę; konwersję obrazu z RGB888
+        robi biblioteka NumPy,
+  \item podświetlenie przez sprzętowy PWM na BCM18 (jasność w konfiguracji).
+\end{itemize}
+
+Przy \qty{32}{\mega\hertz} przesłanie pełnej klatki trwa teoretycznie
+$153600 \cdot 8 / \qty{32e6}{\hertz} \approx \qty{38}{\milli\second}$, co przy jednym
+odświeżeniu na \qty{10}{\second} jest pomijalne.
+
+\paragraph{Ekran główny.} Moduł \kod{screen.py} rysuje ekran biblioteką Pillow po każdym
+pomiarze (rysunek~\ref{fig:ekran}):
+
+\begin{itemize}
+  \item pasek stanu u góry: zielony, żółty lub czerwony, z godziną,
+  \item temperatura, wilgotność i ciśnienie; wartość poza zakresem ostrzegawczym lub
+        krytycznym ma kolor żółty lub czerwony, brakująca wartość (E01) to \kod{-{}-},
+  \item na dole przyczyny: kody błędów i przekroczone progi,
+  \item w stanie błędu cały ekran jest czerwony.
+\end{itemize}
+
+Po zatrzymaniu programu ekran jest wygaszany, żeby nie pokazywał nieaktualnych danych.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.95\linewidth]{screen.png}
+  \caption{Ekran główny w trzech stanach (podgląd wygenerowany przez \kod{screen.py -{}-png})}
+  \label{fig:ekran}
+\end{figure}
+
+\zrzut[0.6\linewidth]{lcd-foto.jpg}{Wyświetlacz LCD na urządzeniu (zdjęcie)}{fig:lcd-foto}
+
+\subsection{Brzęczyk}
+
+W stanie błędu brzęczyk na płytce Maker HAT Base (GPIO26) wydaje trzy krótkie sygnały
+(\qty{0.2}{\second} dźwięku, \qty{0.2}{\second} przerwy) i powtarza je po
+\qty{30}{\second} ciszy, dopóki stan nie zmieni się na inny. Ton to sygnał PWM
+\qty{2000}{\hertz} o wypełnieniu \qty{50}{\percent}, bo brzęczyk piezoelektryczny
+potrzebuje przebiegu zmiennego. Wzór dźwięku jest odtwarzany w osobnym wątku, więc nie
+opóźnia pętli głównej. Ostrzeżenia nie włączają brzęczyka.
+
+\subsection{Powiadomienia e-mail}
+
+E-maile wysyła Grafana na podstawie pola \kod{state} w InfluxDB
+(rozdział~\ref{sec:lokalnie}):
+
+\begin{itemize}
+  \item ostrzeżenie: stan 1 przez \qty{5}{\minute},
+  \item stan krytyczny: stan 2 przez \qty{1}{\minute} albo brak nowych pomiarów przez
+        \qty{5}{\minute} (aplikacja nie działa),
+  \item drugi e-mail informuje o ustąpieniu problemu.
+\end{itemize}
+
+Opóźnienia ograniczają liczbę wiadomości przy krótkotrwałych zdarzeniach. Alarm o braku
+pomiarów jest istotny, bo jeśli aplikacja przestanie działać, nie wyśle już żadnego
+sygnału. Wykrywa to wtedy niezależny proces, czyli Grafana.
+
+\zrzut[0.7\linewidth]{email-alert.png}{E-mail z alertem z Grafany}{fig:email}

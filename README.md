@@ -1,6 +1,7 @@
 # Embedded Indoor Climate Monitoring System
 
-Project for course at the Wrocław University of Science and Technology.
+Project for the courses Embedded Systems 2 and Sensors in Sensor Networks at the Wrocław
+University of Science and Technology.
 
 Every 10 s the device measures temperature, humidity and pressure. Readings are stored
 locally (InfluxDB + Grafana) and in the cloud (ThingSpeak) and shown on an LCD. When a
@@ -19,7 +20,18 @@ color, a buzzer and email.
 
 Assembly: **Pi → 40-pin ribbon → Maker HAT Base → Sense HAT on the HAT header**, LCD wired
 to the board's breakout pins. Keep the Sense HAT away from the CPU, since its heat skews
-the temperature reading.
+the temperature reading (the calibration corrects what is left, see
+[docs/testing.md](docs/testing.md#4-comparison-with-a-reference-thermometer)).
+
+### Wiring
+
+![Wiring of the Pi, Maker HAT Base, Sense HAT and LCD](docs/img/wiring.svg)
+
+1. Connect the Pi and the Maker HAT Base with the 40-pin ribbon (pin 1 to pin 1).
+2. Put the Sense HAT on the HAT header of the Maker HAT Base.
+3. Wire the LCD to the breakout pins of the Maker HAT Base as in the table below (power
+   off; VCC to 3.3 V, never 5 V).
+4. The NVMe SSD goes on the M.2 adapter on the Pi's PCIe connector.
 
 ### Pinout
 
@@ -97,6 +109,30 @@ Then the ThingSpeak channel and MQTT device (created on the website, credentials
 nano .env                                      # TS_CHANNEL_ID, TS_WRITE_API_KEY, TS_MQTT_*
 .venv/bin/python scripts/check_thingspeak.py   # MQTT login over TLS, --send-test to send
 ```
+
+## Project structure
+
+```
+src/            the app (main loop and modules, see Usage)
+config/         config.yaml: intervals, ranges, thresholds, calibration, pins
+scripts/        setup and check scripts, test tools
+grafana/        dashboard and alert rules (provisioned by scripts/setup_grafana.sh)
+docs/           setup guides, tests, Wireshark analysis, images
+report/         project report (LaTeX, Polish)
+.env.example    template for .env (secrets, not in git)
+```
+
+## Documentation
+
+| Document | Content |
+|---|---|
+| [docs/pi-setup.md](docs/pi-setup.md) | Raspberry Pi OS on the NVMe SSD, from a blank disk |
+| [docs/influxdb.md](docs/influxdb.md) | InfluxDB: install, bucket, tokens |
+| [docs/grafana.md](docs/grafana.md) | Grafana: dashboard, email alerts, SMTP |
+| [docs/thingspeak.md](docs/thingspeak.md) | ThingSpeak: channel, MQTT device, sending, offline buffer, limits, security |
+| [docs/testing.md](docs/testing.md) | tests on the Pi: fault injection, network outage, long run, thermometer comparison |
+| [docs/wireshark.md](docs/wireshark.md) | MQTT without vs with TLS in Wireshark |
+| [report/](report/README.md) | the project report (LaTeX): build, what is still to fill in |
 
 ## Configuration
 

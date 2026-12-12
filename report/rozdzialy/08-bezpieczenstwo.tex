@@ -1,0 +1,97 @@
+\section{Bezpieczeństwo transmisji}
+\label{sec:bezpieczenstwo}
+
+\subsection{Zastosowane mechanizmy}
+
+\begin{itemize}
+  \item \textbf{Szyfrowanie:} MQTT do ThingSpeak idzie przez TLS (port 8883). Na porcie
+        1883 dane logowania i pomiary szłyby jawnym tekstem.
+  \item \textbf{Uwierzytelnienie serwera:} klient sprawdza certyfikat brokera
+        (\kod{CERT\_REQUIRED}, zaufane urzędy certyfikacji systemu). Bez tego atakujący
+        w sieci mógłby podszyć się pod broker i odebrać hasło mimo szyfrowania.
+  \item \textbf{Uwierzytelnienie klienta i kontrola dostępu:} samo TLS nie wystarcza.
+        Urządzenie MQTT ma własne dane logowania i prawo publikacji tylko do jednego kanału.
+        Klucz API do zapisu (REST) dotyczy jednego kanału.
+  \item \textbf{Sekrety poza repozytorium:} tokeny, klucze i hasła są tylko w \kod{.env}
+        (w \kod{.gitignore}), a hasło SMTP w konfiguracji Grafany z prawami 600.
+  \item \textbf{Najmniejsze uprawnienia lokalnie:} aplikacja i Grafana mają osobne tokeny
+        InfluxDB ograniczone do jednego kosza; Grafana tylko do odczytu.
+  \item \textbf{Integralność dostarczenia:} przy QoS 0 dostarczenie potwierdza REST
+        (rozdział~\ref{sec:chmura}).
+\end{itemize}
+
+\subsection{Analiza w Wiresharku: MQTT bez TLS i z TLS}
+\label{sec:wireshark}
+
+\paragraph{Metoda.} Tę samą sesję MQTT nagrano dwa razy: na porcie 1883 (bez
+szyfrowania) i 8883 (TLS). Sesja jest stała (skrypt \kod{mqtt\_capture\_demo.py}):
+połączenie, \qty{5}{\second} przerwy, trzy wiadomości co \qty{16}{\second}, \qty{5}{\second}
+przerwy, rozłączenie. Przerwy dzielą nagranie na serie pakietów: nawiązanie połączenia,
+po jednej serii na wiadomość, rozłączenie. Do testu użyto osobnego urządzenia MQTT, bo
+na porcie 1883 jego hasło przechodzi jawnym tekstem; po teście urządzenie usunięto.
+Ruch nagrywał \kod{tcpdump} na Raspberry Pi (skrypt \kod{capture\_mqtt.sh}). Pliki
+przeanalizowano w Wiresharku i skryptem \kod{analyze\_capture.py}, który dekoduje MQTT,
+odczytuje jawne pola TLS i porównuje rozmiary.
+
+\paragraph{Port 1883.} Wireshark dekoduje cały protokół MQTT. W pakiecie CONNECT widać
+identyfikator klienta, nazwę użytkownika i \textbf{hasło}, a w pakietach PUBLISH temat
+(z numerem kanału) i treść wiadomości (rysunek~\ref{fig:ws-1883}). Każdy na drodze
+pakietów (sieć Wi-Fi, router, dostawca internetu) może więc czytać pomiary, a po
+przechwyceniu hasła publikować fałszywe dane jako to urządzenie.
+
+\zrzut{wireshark-1883-connect.png}{Port 1883: pakiet CONNECT z nazwą użytkownika i hasłem (hasło zamazane)}{fig:ws-1883}
+
+\paragraph{Port 8883.} Po uzgodnieniu TLS widać tylko rekordy \emph{Application Data}:
+ich rozmiar i czas, bez treści. Mimo szyfrowania widoczne pozostają:
+
+\begin{itemize}
+  \item nazwa brokera w zapytaniu DNS i w rozszerzeniu SNI wiadomości ClientHello
+        (rysunek~\ref{fig:ws-8883}) oraz jego adres IP,
+  \item wersja TLS i zestaw szyfrów wybrany przez serwer (ServerHello),
+  \item wzorzec czasowy: seria co \qty{60}{\second} zdradza urządzenie wysyłające co minutę,
+  \item rozmiary: zaszyfrowana wiadomość to jawna plus stały narzut, więc podobne
+        wiadomości mają podobny rozmiar.
+\end{itemize}
+
+\zrzut{wireshark-8883-clienthello.png}{Port 8883: ClientHello z nazwą serwera (SNI), dalej tylko zaszyfrowane dane}{fig:ws-8883}
+
+\paragraph{Koszt TLS.} W TLS 1.3 z szyfrem AEAD każdy rekord ma \qty{5}{\byte} nagłówka,
+\qty{1}{\byte} typu treści (wewnątrz szyfrowania) i \qty{16}{\byte} znacznika
+uwierzytelniającego, czyli \qty{22}{\byte} narzutu na wiadomość~\cite{rfc8446}. W TLS 1.2
+z AES-GCM jest to \qty{29}{\byte} (dodatkowo jawna część wektora inicjującego). Przy
+wiadomości PUBLISH o długości około 70--90 bajtów to kilkadziesiąt procent więcej danych
+aplikacyjnych. Znacznie droższe jest nawiązanie połączenia: uzgadnianie TLS przesyła
+łańcuch certyfikatów brokera, kilka kilobajtów zamiast kilkuset bajtów. Aplikacja trzyma
+jedno połączenie MQTT przez cały czas pracy, więc ten koszt ponosi tylko przy starcie
+i po ponownym połączeniu. Obciążenie procesora Raspberry Pi 5 przy jednej wiadomości na
+minutę jest niemierzalne.
+
+\begin{table}[H]
+  \centering
+  \caption{Porównanie nagrań (bajty w ramkach, wynik \kod{analyze\_capture.py})}
+  \label{tab:wireshark}
+  \begin{tabular}{lcc}
+    \toprule
+    Miara & 1883 (bez TLS) & 8883 (TLS) \\
+    \midrule
+    Ramki w sesji & \wynik & \wynik \\
+    Bajty w sesji & \wynik & \wynik \\
+    Nawiązanie połączenia [B] & \wynik & \wynik \\
+    Jedna wiadomość [B] & \wynik & \wynik \\
+    Rozłączenie [B] & \wynik & \wynik \\
+    Hasło czytelne & \wynik & \wynik \\
+    Temat i treść czytelne & \wynik & \wynik \\
+    Nazwa brokera czytelna (DNS, SNI) & \wynik & \wynik \\
+    Wersja TLS, zestaw szyfrów & -- & \wynik \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\uzupelnij{wnioski z porównania: różnica rozmiaru połączenia i wiadomości z
+tabeli~\ref{tab:wireshark}, wersja TLS i zestaw szyfrów brokera}
+
+\paragraph{Wnioski.} TLS chroni poufność i integralność danych logowania i pomiarów,
+a weryfikacja certyfikatu chroni przed podszyciem się pod broker. Nie ukrywa jednak
+metadanych: z kim urządzenie się łączy, kiedy i ile wysyła. W tym zastosowaniu (dane
+o klimacie w pomieszczeniu) metadane nie są wrażliwe, a koszt TLS jest pomijalny, więc
+port 8883 jest jedynym rozsądnym wyborem.

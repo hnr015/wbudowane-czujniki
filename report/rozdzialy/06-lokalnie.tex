@@ -1,0 +1,69 @@
+\section{Przechowywanie lokalne i wizualizacja}
+\label{sec:lokalnie}
+
+\subsection{InfluxDB}
+
+Każdy pomiar trafia do bazy szeregów czasowych InfluxDB 2.x~\cite{influxdb} działającej na Raspberry Pi
+(port 8086). Baza jest też źródłem danych dla bufora offline
+(rozdział~\ref{sec:bufor}), więc pomiary nie są dodatkowo buforowane w pamięci.
+
+\begin{itemize}
+  \item organizacja \kod{wbudowane-czujniki}, kosz (\emph{bucket}) \kod{klimat} z retencją
+        90 dni,
+  \item aplikacja używa tokenu z prawem odczytu i zapisu wyłącznie do tego kosza (token
+        administratora zostaje w konfiguracji narzędzia \kod{influx}), a Grafana osobnego
+        tokenu tylko do odczytu,
+  \item zapis synchroniczny z limitem \qty{5}{\second}: nieudany zapis jest od razu
+        zgłaszany jako E05 w tym samym kroku pętli.
+\end{itemize}
+
+\begin{table}[H]
+  \centering
+  \caption{Schemat danych w InfluxDB}
+  \label{tab:schemat}
+  \begin{tabularx}{\linewidth}{lLL}
+    \toprule
+    Pomiar (\emph{measurement}) & Element & Opis \\
+    \midrule
+    \kod{climate} & znacznik \kod{host} & nazwa urządzenia \\
+                  & znacznik \kod{test} & \kod{true} dla danych z trybu testowego \\
+                  & pola \kod{temperature}, \kod{temperature\_pressure}, \kod{humidity}, \kod{pressure} & wartości poprawne (liczby zmiennoprzecinkowe) \\
+                  & pole \kod{error\_code} & kody usterek, np. \kod{E03,E04}, pusty gdy brak \\
+                  & pole \kod{state} & stan 0 / 1 / 2 \\
+    \kod{system}  & pola \kod{cpu\_temp}, \kod{rss\_mb}, \kod{load1}, \kod{disk\_free\_pct}, \kod{throttled}, \kod{app\_uptime\_h}, \kod{pi\_uptime\_h} & stan Raspberry Pi co \qty{60}{\second} (rozdział~\ref{sec:zdrowie}) \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+Przy częstotliwości \qty{0.1}{\hertz} to \num{8640} punktów dziennie, około \num{778000}
+w okresie retencji.
+
+\subsection{Grafana}
+
+Grafana~\cite{grafana} (port 3000) jest konfigurowana automatycznie (\emph{provisioning}) przez skrypt
+\kod{setup\_grafana.sh}: źródło danych InfluxDB z językiem Flux, panel
+\emph{Indoor climate} i reguły alertów. Panel (rysunek~\ref{fig:grafana}) zawiera:
+
+\begin{itemize}
+  \item stan systemu i ostatnie wartości z kolorami według progów,
+  \item czas od ostatniego pomiaru (czerwony po \qty{30}{\second}: aplikacja nie zapisuje),
+  \item wykresy temperatury (oba czujniki na jednym wykresie, odstęp między nimi pokazuje
+        E04), wilgotności i ciśnienia z liniami progów,
+  \item tabelę pomiarów z kodami błędów,
+  \item temperaturę procesora obok temperatury z Sense HAT oraz pamięć aplikacji.
+\end{itemize}
+
+\zrzut{grafana-panel.png}{Panel \emph{Indoor climate} w Grafanie}{fig:grafana}
+
+Reguły alertów odczytują pole \kod{state} z ostatnich \qty{5}{\minute} i są sprawdzane co
+minutę. Kontakt e-mail korzysta z serwera SMTP (np. Gmail z hasłem aplikacji).
+
+\subsection{Stan Raspberry Pi}
+\label{sec:zdrowie}
+
+Na potrzeby testu długotrwałego aplikacja co \qty{60}{\second} zapisuje stan samego
+urządzenia (moduł \kod{health.py}): temperaturę procesora, pamięć zajętą przez aplikację,
+średnie obciążenie, wolne miejsce na dysku, wynik \kod{vcgencmd get\_throttled} (zbyt
+niskie napięcie zasilania, ograniczenie częstotliwości, dławienie termiczne) oraz czas
+działania aplikacji i systemu. Spadek czasu działania oznacza restart aplikacji albo
+systemu. Co godzinę te same wartości trafiają do logu.

@@ -25,6 +25,18 @@ data/
 *.pcapng
 captures/
 
+# LaTeX build files (report/)
+report/*.pdf
+*.aux
+*.toc
+*.out
+*.fls
+*.fdb_latexmk
+*.synctex.gz
+*.xdv
+*.bbl
+*.blg
+
 # Editors / OS
 .vscode/
 .idea/
