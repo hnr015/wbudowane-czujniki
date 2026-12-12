@@ -7,30 +7,30 @@ Aplikacja jest napisana w Pythonie i działa na Raspberry Pi jako jeden proces. 
 samym Pi działają usługi InfluxDB i Grafana, a ThingSpeak jest usługą w chmurze
 (rysunek~\ref{fig:przeplyw}).
 
-\begin{figure}[H]
+\begin{figure}[htbp]
   \centering
   \begin{tikzpicture}[
       font=\small,
       box/.style={draw, rounded corners, thick, align=center, minimum height=1cm, inner sep=5pt},
       arr/.style={-{Stealth[length=2.5mm]}, thick},
+      lab/.style={font=\scriptsize, align=center},
     ]
-    \node[box, fill=blue!6] (hat) {Sense HAT\\HTS221, LPS25HB};
-    \node[box, fill=green!8, right=1.4cm of hat, minimum width=4.6cm] (app)
+    \node[box, fill=blue!6] (hat) at (0,0) {Sense HAT\\HTS221, LPS25HB};
+    \node[box, fill=green!8, minimum width=4.4cm, minimum height=1.9cm] (app) at (5,0)
       {\textbf{Aplikacja (Python, Pi 5)}\\co 10\,s: odczyt $\rightarrow$ walidacja\\$\rightarrow$ stan $\rightarrow$ sygnalizacja};
-    \node[box, fill=violet!6, right=1.4cm of app] (lcd) {LCD\\ILI9341};
-    \node[box, fill=orange!8, below=0.6cm of lcd] (buz) {Brzęczyk};
-    \node[box, fill=gray!8, below=1.6cm of app, xshift=-2.6cm] (influx) {InfluxDB\\(każdy pomiar)};
-    \node[box, fill=gray!8, below=0.9cm of influx] (grafana) {Grafana\\wykresy, alerty e-mail};
-    \node[box, fill=cyan!8, below=1.6cm of app, xshift=2.6cm] (ts) {ThingSpeak\\(średnie 60\,s)};
+    \node[box, fill=violet!6, minimum width=2cm] (lcd) at (10,0.55) {LCD ILI9341};
+    \node[box, fill=orange!8, minimum width=2cm] (buz) at (10,-0.75) {Brzęczyk};
+    \node[box, fill=gray!8] (influx) at (2.6,-3.2) {InfluxDB\\(każdy pomiar)};
+    \node[box, fill=gray!8] (grafana) at (2.6,-5.2) {Grafana\\wykresy, alerty e-mail};
+    \node[box, fill=cyan!8] (ts) at (8.6,-3.2) {ThingSpeak\\(średnie 60\,s)};
 
-    \draw[arr] (hat) -- node[above, font=\scriptsize] {I\textsuperscript{2}C} (app);
-    \draw[arr] (app) -- node[above, font=\scriptsize] {SPI} (lcd);
-    \draw[arr] (app.east) ++(0,-0.3) -| node[pos=0.25, below, font=\scriptsize] {PWM} (buz.north);
-    \draw[arr] (app.south) ++(-1.2,0) -- (influx.north);
+    \draw[arr] (hat) -- node[above, lab] {I\textsuperscript{2}C} (app);
+    \draw[arr] (app.east |- lcd) -- node[above, lab] {SPI} (lcd);
+    \draw[arr] (app.east |- buz) -- node[above, lab] {PWM} (buz);
+    \draw[arr] ($(app.south)+(-1.2,0)$) -- (influx.north);
     \draw[arr] (influx) -- (grafana);
-    \draw[arr] (app.south) ++(1.2,0) -- node[right, font=\scriptsize, align=left] {MQTT/TLS\\(8883)} (ts.north);
-    \draw[arr, dashed] (influx.east) -- node[below, font=\scriptsize, align=center]
-      {po awarii sieci:\\zaległe średnie (REST)} (ts.west);
+    \draw[arr] ($(app.south)+(1.2,0)$) -- node[right, lab, xshift=2pt] {MQTT/TLS\\port 8883} (ts.north);
+    \draw[arr, dashed] (influx.east) -- node[below, lab, yshift=-2pt] {po awarii sieci:\\zaległe średnie (REST)} (ts.west);
   \end{tikzpicture}
   \caption{Przepływ danych}
   \label{fig:przeplyw}

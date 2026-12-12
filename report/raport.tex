@@ -8,10 +8,15 @@
 
 \documentclass[11pt,a4paper]{article}
 
-\usepackage[utf8]{inputenc}
-\usepackage[T1]{fontenc}
+\usepackage{iftex}
+\ifPDFTeX
+  \usepackage[utf8]{inputenc}
+  \usepackage[T1]{fontenc}
+  \usepackage{lmodern}
+\else  % XeLaTeX / LuaLaTeX (tectonic uses XeTeX)
+  \usepackage{fontspec}
+\fi
 \usepackage[polish]{babel}
-\usepackage{lmodern}
 \usepackage{microtype}
 \usepackage[margin=2.5cm]{geometry}
 \usepackage{graphicx}
@@ -29,11 +34,13 @@
 \usepackage{siunitx}
 \sisetup{output-decimal-marker={,}, range-phrase={--}, range-units=single, per-mode=symbol}
 \usepackage[hidelinks]{hyperref}
+\usepackage{xurl}
 
 \graphicspath{{img/}{../docs/img/}}
 \setlist{nosep,leftmargin=*}
 \captionsetup{font=small,labelfont=bf}
 \setlength{\parskip}{0.4em}
+\setlength{\emergencystretch}{3em}  % long file names in \kod{} cannot be hyphenated
 \renewcommand{\arraystretch}{1.15}
 \newcolumntype{L}{>{\raggedright\arraybackslash}X}
 
@@ -76,6 +83,7 @@
 \begin{document}
 
 % --- strona tytułowa ---------------------------------------------------------------------
+\hypersetup{pageanchor=false}  % the title page is not page 1 for the links
 \begin{titlepage}
   \centering
   {\large Politechnika Wrocławska\par}
@@ -96,6 +104,7 @@
 
   {\large Wrocław, \uzupelnij{data oddania}\par}
 \end{titlepage}
+\hypersetup{pageanchor=true}
 
 \tableofcontents
 \newpage
