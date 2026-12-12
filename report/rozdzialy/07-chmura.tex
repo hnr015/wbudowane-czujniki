@@ -1,0 +1,106 @@
+\section{Chmura: ThingSpeak}
+\label{sec:chmura}
+
+\subsection{Kanał i urządzenie MQTT}
+
+Kopia danych w chmurze trafia do serwisu ThingSpeak~\cite{thingspeak}. Kanał
+\emph{Indoor climate} ma cztery pola: \kod{field1} temperatura, \kod{field2}
+wilgotność, \kod{field3} ciśnienie, \kod{field4} stan systemu. Aplikacja publikuje jako
+\emph{urządzenie MQTT} z własnymi danymi logowania (identyfikator klienta, nazwa
+użytkownika, hasło), które ma prawo publikować tylko do tego kanału.
+
+\begin{table}[H]
+  \centering
+  \caption{Parametry komunikacji z ThingSpeak}
+  \label{tab:thingspeak}
+  \begin{tabularx}{\linewidth}{lL}
+    \toprule
+    Parametr & Wartość \\
+    \midrule
+    Broker & \kod{mqtt3.thingspeak.com}, port 8883 (MQTT 3.1.1 przez TLS) \\
+    Temat & \kod{channels/<CHANNEL\_ID>/publish} \\
+    Treść & \kod{field1=21.53\&field2=45.10\&field3=1012.30\&field4=0} \\
+    QoS & 0 (jedyny obsługiwany przez ThingSpeak) \\
+    Keepalive & \qty{60}{\second} \\
+    Zaległe dane & REST: \kod{POST /channels/<id>/bulk\_update.json} \\
+    Limity darmowego konta & aktualizacja kanału najwyżej co \qty{15}{\second} (MQTT i REST łącznie),
+      3 mln wiadomości rocznie, wiadomość do \qty{3000}{\byte}, unikalne znaczniki czasu \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\subsection{Uśrednianie}
+
+Pomiary co \qty{10}{\second} dałyby \num{3153600} wiadomości rocznie, ponad limit
+darmowego konta. Aplikacja wysyła więc średnie z okien \qty{60}{\second}, co daje około
+\num{525600} wiadomości rocznie. Okna są wyrównane do zegara (12:00:00--12:00:59,
+12:01:00--\ldots), tak samo jak funkcja \kod{aggregateWindow(every: 1m)} w InfluxDB, więc
+średnie liczone na żywo i liczone później z bazy są identyczne.
+
+\begin{itemize}
+  \item pola 1--3: średnia arytmetyczna poprawnych wartości w oknie (wartości błędne,
+        np. NaN, są pomijane; pole bez żadnej wartości nie jest wysyłane),
+  \item pole 4: najgorszy stan w oknie, żeby krótki alarm nie zniknął w średniej,
+  \item okno jest wysyłane, gdy przyjdzie pierwszy pomiar następnego okna.
+\end{itemize}
+
+\subsection{QoS 0 i jego konsekwencje}
+
+MQTT definiuje trzy poziomy jakości usługi~\cite{mqtt311}: QoS 0 (najwyżej raz, bez
+potwierdzenia), QoS 1 (co najmniej raz, potwierdzenie PUBACK) i QoS 2 (dokładnie raz,
+czteroetapowa wymiana). ThingSpeak obsługuje tylko QoS 0: broker niczego nie potwierdza,
+a publikacja liczy się jako wysłana, gdy klient zapisze ją do gniazda TCP. Aplikacja
+nie wie więc na pewno, czy wiadomość dotarła. Dlatego:
+
+\begin{itemize}
+  \item brak połączenia MQTT lub błąd publikacji to E06, a okno nie jest wysyłane,
+  \item zaległe okna wysyła się przez REST, które potwierdza zapis odpowiedzią HTTP 200
+        z \kod{\{\textquotedbl success\textquotedbl: true\}}; dopiero wtedy okna uznaje się za wysłane.
+\end{itemize}
+
+\subsection{Bufor offline}
+\label{sec:bufor}
+
+Wszystkie pomiary i tak trafiają do InfluxDB, więc bufor nie przechowuje danych
+w pamięci. Aplikacja zapamiętuje tylko początek \textbf{ostatniego wysłanego okna}, w pliku
+\kod{data/thingspeak.json}, więc stan przetrwa restart. Działanie:
+
+\begin{enumerate}
+  \item Okno jest wysyłane na żywo przez MQTT tylko wtedy, gdy bezpośrednio następuje po
+        ostatnim wysłanym.
+  \item Po przerwie (brak sieci, odrzucone logowanie, restart aplikacji) nowe okna nie są
+        wysyłane na żywo. Gdy broker jest znów osiągalny, brakujące pełne okna są liczone
+        ponownie w InfluxDB (średnia wartości, maksimum stanu) i wysyłane przez
+        \kod{bulk\_update.json}: do 960 okien w jednym żądaniu, co najmniej \qty{15}{\second}
+        między żądaniami, każde okno z własnym znacznikiem czasu równym końcowi okna, czyli
+        tym samym, który miałaby wysyłka na żywo.
+  \item Po nadrobieniu zaległości wysyłanie na żywo przez MQTT trwa dalej.
+\end{enumerate}
+
+\begin{figure}[H]
+  \centering
+  \begin{tikzpicture}[font=\small, x=1.15cm]
+    \foreach \x/\t in {0/12:00,1/12:01,2/12:02,3/12:03,4/12:04,5/12:05,6/12:06} {
+      \draw[gray] (\x,0) -- (\x,-0.15) node[below, font=\scriptsize] {\t};
+    }
+    \draw[-{Stealth}] (-0.3,0) -- (7.2,0) node[right] {czas};
+    \fill[red!15] (2,0.1) rectangle (5,1.9);
+    \node[font=\scriptsize, red!60!black] at (3.5,1.65) {brak sieci, E06};
+    \foreach \x in {0,1,5,6} { \node[draw, fill=green!15, minimum width=0.9cm, font=\scriptsize] at (\x+0.5,0.5) {MQTT}; }
+    \foreach \x in {2,3,4} { \node[draw, fill=orange!20, minimum width=0.9cm, font=\scriptsize] at (\x+0.5,1.1) {REST}; }
+    \draw[-{Stealth}, orange!70!black] (5.05,1.1) -- (5.7,1.1) node[right, align=left, font=\scriptsize]
+      {po powrocie sieci:\\\kod{bulk\_update.json}};
+  \end{tikzpicture}
+  \caption{Bufor offline: okna 12:02--12:04 z czasu awarii są dosyłane przez REST}
+  \label{fig:bufor}
+\end{figure}
+
+Każde okno trafia do chmury raz, w kolejności i z unikalnym znacznikiem czasu. Okna bez
+danych w InfluxDB (aplikacja nie działała) są pomijane, a okna starsze niż
+\qty{168}{\hour} nie są wysyłane.
+
+\paragraph{Ograniczenie na początku awarii.} Przy QoS 0 zerwanie połączenia wykrywa
+dopiero mechanizm keepalive, po \qtyrange{60}{120}{\second}. Okno opublikowane w tym
+czasie trafia do martwego połączenia, a aplikacja uznaje je za wysłane, więc bufor go nie
+powtórzy. Na początku awarii może więc zginąć jedno, rzadko dwa okna. Pozostałe okna
+z czasu awarii są dosyłane. Wynik testu jest w rozdziale~\ref{sec:test-siec}.

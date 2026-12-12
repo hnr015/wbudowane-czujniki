@@ -1,0 +1,45 @@
+\section{Napotkane problemy i rozwiązania}
+\label{sec:problemy}
+
+\begin{table}[H]
+  \centering
+  \caption{Problemy i rozwiązania}
+  \label{tab:problemy}
+  \begin{tabularx}{\linewidth}{LL}
+    \toprule
+    Problem & Rozwiązanie \\
+    \midrule
+    RPi.GPIO nie działa na Raspberry Pi 5 (nowy układ RP1), a korzystają z niej przykłady
+    producenta LCD i biblioteka \kod{luma.lcd} &
+    własny sterownik ILI9341 na \kod{spidev} i \kod{gpiozero} (\kod{lgpio}) \\
+    \addlinespace
+    Linia CE0 magistrali SPI jest zajęta przez Sense HAT &
+    LCD na CE1 (BCM7, urządzenie \kod{spidev} 0.1) \\
+    \addlinespace
+    Procesor nagrzewa Sense HAT, przez co temperatura jest zawyżona, a wilgotność zaniżona &
+    odsunięcie płytki taśmą, korekta temperatury i przeliczenie wilgotności wzorem Magnusa
+    (rozdział~\ref{sec:kalibracja}) \\
+    \addlinespace
+    ThingSpeak obsługuje tylko QoS 0, więc wysłanie przez MQTT niczego nie potwierdza &
+    dosyłanie przez REST z potwierdzeniem HTTP 200, stan bufora w pliku
+    (rozdział~\ref{sec:bufor}) \\
+    \addlinespace
+    Limit darmowego konta: jedna aktualizacja na \qty{15}{\second} &
+    średnie z okien \qty{60}{\second}, wiele okien w jednym żądaniu \kod{bulk\_update.json} \\
+    \addlinespace
+    Stała usterka (np. brak sieci) zapełniała log tym samym wpisem co \qty{10}{\second} &
+    wpis przy pojawieniu się, przypomnienie co \qty{10}{\minute} i wpis przy ustąpieniu \\
+    \addlinespace
+    Wartość wahająca się wokół progu przełączała stan przy każdym pomiarze &
+    histereza progów (rozdział~\ref{sec:stany}) \\
+    \addlinespace
+    Wyłączenie Wi-Fi w teście zrywa sesję SSH, z której test jest sterowany &
+    skrypt awarii działający w tle, który sam przywraca sieć; aplikacja w \kod{tmux} \\
+    \addlinespace
+    Czujnika nie da się bezpiecznie odłączyć ani podgrzać do testu alarmów &
+    tryb testowy z wstrzykiwaniem usterek \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\uzupelnij{problemy napotkane podczas montażu i testów na urządzeniu, jeśli były inne}

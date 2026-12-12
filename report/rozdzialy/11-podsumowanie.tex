@@ -1,0 +1,25 @@
+\section{Podsumowanie}
+\label{sec:podsumowanie}
+
+Zbudowano działający system monitoringu klimatu na Raspberry Pi 5. Mierzy temperaturę,
+wilgotność i ciśnienie co \qty{10}{\second}, sprawdza wiarygodność każdego pomiaru
+(sześć kodów błędów), wyznacza stan systemu z progami i histerezą, a o problemach
+informuje lokalnie (ekran LCD, brzęczyk) i zdalnie (e-mail). Dane trafiają do lokalnej
+bazy z wykresami oraz, w postaci średnich minutowych, do chmury przez MQTT z szyfrowaniem
+TLS. Bufor offline oparty na lokalnej bazie dosyła zaległe dane po awarii sieci.
+
+Do weryfikacji przygotowano tryb testowy z wstrzykiwaniem usterek oraz narzędzia do
+testu awarii sieci, testu długotrwałego, porównania z termometrem odniesienia i analizy
+ruchu MQTT. \uzupelnij{jednozdaniowe podsumowanie wyników testów z
+rozdziału~\ref{sec:testy}}
+
+\subsection{Możliwe rozszerzenia}
+
+\begin{itemize}
+  \item usługa systemd z automatycznym startem i restartem po awarii (\#28),
+  \item przyciski na płytce Maker HAT Base: potwierdzenie alarmu, zmiana ekranu (\#29),
+  \item regulacja jasności podświetlenia LCD przez PWM (\#30),
+  \item punkt rosy i trend ciśnienia (\#31),
+  \item stan alarmu na matrycy LED Sense HAT (\#32),
+  \item zdalne komendy przez MQTT, np. wyciszenie brzęczyka (\#33).
+\end{itemize}
