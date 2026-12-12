@@ -55,7 +55,7 @@ na złączu HAT tej płytki, a LCD podłączono przewodami do jej wyprowadzeń G
 (rysunek~\ref{fig:polaczenia}, tabela~\ref{tab:piny}). Taśma odsuwa Sense HAT od
 procesora, który go nagrzewa (rozdział~\ref{sec:kalibracja}).
 
-\begin{figure}[H]
+\begin{figure}[htbp]
   \centering
   \begin{tikzpicture}[
       font=\small,
@@ -69,12 +69,12 @@ procesora, który go nagrzewa (rozdział~\ref{sec:kalibracja}).
       {\textbf{Dysk NVMe}\\system};
     \draw[wire, gray!70!black] (pi) -- node[right, font=\scriptsize] {PCIe} (ssd);
 
-    \node[blk, fill=orange!8, draw=orange!80!black, right=1.6cm of pi, minimum width=3.6cm,
+    \node[blk, fill=orange!8, draw=orange!80!black, right=2.2cm of pi, minimum width=3.6cm,
           minimum height=4.6cm, yshift=-0.9cm] (base) {};
     \node[anchor=north, font=\small\bfseries] at (base.north) {Maker HAT Base};
     \node[blk, fill=white, draw=orange!80!black, anchor=south west, minimum width=1.9cm]
       at ($(base.south west)+(0.25,0.25)$) (buz) {\textbf{Brzęczyk}\\GPIO26};
-    \draw[line width=4pt, gray!70!black] (pi.east) -- node[above, font=\scriptsize, text=black] {taśma 40-pin}
+    \draw[line width=4pt, gray!70!black] (pi.east) -- node[above, font=\scriptsize, text=black, align=center] {taśma\\40-pin}
       (pi.east -| base.west);
 
     \node[blk, fill=blue!6, draw=blue!60!black, below=1.0cm of base, minimum width=3.6cm] (hat)
