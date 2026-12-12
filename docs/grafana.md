@@ -1,7 +1,7 @@
 # Grafana on the Pi
 
-Grafana runs locally on the Pi, shows the readings from InfluxDB and sends email alerts
-when the system state is warning or error.
+Grafana runs locally on the Pi and shows the readings from InfluxDB. Optionally it also
+sends email alerts when the system state is warning or error.
 
 | Setting | Value |
 |---|---|
@@ -9,8 +9,8 @@ when the system state is warning or error.
 | First login | `admin` / `admin`, Grafana then asks for a new password |
 | Data source | `InfluxDB klimat` (Flux, uid `influxdb-klimat`), read-only token |
 | Dashboard | Dashboards > Klimat > **Indoor climate** (uid `klimat-climate`) |
-| Alert rules | Alerting > Alert rules > Klimat: **Climate warning**, **Climate critical** |
-| Email settings | `/etc/grafana/klimat-alerts.env` (root only), change with `./scripts/setup_grafana.sh --email` |
+| Alert rules (optional) | Alerting > Alert rules > Klimat: **Climate warning**, **Climate critical** |
+| Email settings (optional) | `/etc/grafana/klimat-alerts.env` (root only), change with `./scripts/setup_grafana.sh --email` |
 
 ## Install and set up
 
@@ -30,7 +30,8 @@ After [InfluxDB](influxdb.md), from the repo root on the Pi:
      `/etc/grafana/provisioning/datasources/klimat-influxdb.yaml` (mode 640, it holds the token),
    - the dashboard provider to `/etc/grafana/provisioning/dashboards/klimat.yaml`,
    - the dashboards to `/var/lib/grafana/dashboards/klimat/`,
-4. sets up the email alerts (see below): the first time it asks for the SMTP settings,
+4. asks whether to set up the optional email alerts (see below), default no; with `--email`
+   it asks for the SMTP settings straight away,
 5. enables and restarts `grafana-server`.
 
 ## Dashboard
@@ -53,7 +54,11 @@ Charts show the mean per time bucket. The threshold colors and lines are copies 
 `state.thresholds` in [`config/config.yaml`](../config/config.yaml): when you change the
 thresholds there, change them in the dashboard too.
 
-## Email alerts
+## Email alerts (optional)
+
+The email alerts are not required: without them the state is still shown on the LCD, by
+the buzzer and on the dashboard. `setup_grafana.sh` installs them only if you answer `y`
+or run it with `--email`.
 
 Two alert rules watch the `state` field that the app writes with every reading
 (README > System states):
@@ -87,7 +92,7 @@ The answers are saved to `/etc/grafana/klimat-alerts.env` (mode 600, root only, 
 repo). A systemd drop-in (`/etc/systemd/system/grafana-server.service.d/klimat-alerts.conf`)
 passes them to Grafana as `GF_SMTP_*` environment variables, the same as the `[smtp]`
 section of `grafana.ini`. To change them, run `./scripts/setup_grafana.sh --email`.
-If you skip the questions, Grafana runs without alerts.
+Without these settings Grafana runs without alert rules and without a contact point.
 
 ### Testing
 
