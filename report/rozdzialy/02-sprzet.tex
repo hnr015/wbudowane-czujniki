@@ -12,7 +12,8 @@
     Element & Rola & Najważniejsze cechy \\
     \midrule
     Raspberry Pi 5 & jednostka centralna & Wi-Fi, 40-pinowe GPIO, zasilacz USB-C \qty{5}{\volt}/\qty{5}{\ampere} \\
-    Dysk NVMe (M.2) & dysk systemowy & przez złącze PCIe, system startuje z dysku \\
+    P33 M.2 NVMe M-Key PoE+ HAT & nakładka na dysk & gniazdo M.2 M-Key, połączenie z Pi taśmą PCIe, zasilanie PoE+ \\
+    Dysk NVMe (M.2) & dysk systemowy & w gnieździe nakładki P33, system startuje z dysku \\
     Sense HAT & czujniki & HTS221, LPS25HB (I\textsuperscript{2}C), matryca LED \\
     Waveshare 2,4\,'' LCD & wyświetlacz & sterownik ILI9341, $240\times320$, SPI, \qty{3.3}{\volt} \\
     Cytron Maker HAT Base & płytka bazowa & taśma 40-pin do Pi, złącze HAT, buzzer, przyciski \\
@@ -63,7 +64,7 @@ procesora, który go nagrzewa (rozdział~\ref{sec:kalibracja}).
     \node[blk, fill=green!8, draw=green!50!black, minimum width=3.2cm, minimum height=2.6cm] (pi)
       {\textbf{Raspberry Pi 5}\\40-pin GPIO\\I\textsuperscript{2}C, SPI0, PWM};
     \node[blk, fill=gray!8, draw=gray!70!black, below=1.1cm of pi, minimum width=3.2cm] (ssd)
-      {\textbf{Dysk NVMe}\\system};
+      {\textbf{Dysk NVMe}\\na nakładce P33};
     \draw[wire, gray!70!black] (pi) -- node[right, font=\scriptsize] {PCIe} (ssd);
 
     \node[blk, fill=orange!8, draw=orange!80!black, right=2.2cm of pi, minimum width=3.6cm,
