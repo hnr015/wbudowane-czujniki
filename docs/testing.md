@@ -331,3 +331,8 @@ temperature, humidity from the same water vapour): the suggested calibration is
 -3.8 °C / +0.1 % RH, after applying it the mean differences are about 0, as predicted.
 Also checked: a row with no Sense HAT data, a row without humidity, an Excel file (BOM,
 `;`, decimal commas), a row without a temperature (refused with the line number).
+
+## 5. MQTT with and without TLS
+
+The Wireshark comparison of port 1883 (plain) and 8883 (TLS) has its own page:
+[wireshark.md](wireshark.md).

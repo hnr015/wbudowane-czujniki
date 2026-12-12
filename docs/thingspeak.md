@@ -160,7 +160,8 @@ To test: [docs/testing.md > 2. Network outage](testing.md#2-network-outage-offli
 ## Security
 
 - **TLS:** port 8883 encrypts the MQTT connection (port 1883 would send the credentials and
-  the data in plain text). The client checks the broker's certificate.
+  the data in plain text). The client checks the broker's certificate. Wireshark
+  comparison of both ports: [wireshark.md](wireshark.md).
 - **Authentication and access control:** the MQTT device has its own credentials and may
   publish only to the channels authorized for it. The write API key works for one channel.
 - **QoS:** ThingSpeak supports only QoS 0, so the broker confirms nothing. That is why a
