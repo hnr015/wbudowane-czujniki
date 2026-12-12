@@ -13,7 +13,8 @@ color, a buzzer and email.
 | Part | Role | Notes |
 |---|---|---|
 | Raspberry Pi 5 | main unit | built-in Wi-Fi, 40-pin GPIO, USB-C 5 V / 5 A PSU |
-| NVMe SSD on an M.2 adapter | system disk | connected to the Pi's PCIe port, the OS boots from it |
+| P33 M.2 NVMe M-Key PoE+ HAT | SSD adapter | M.2 M-Key slot, PCIe ribbon to the Pi, PoE+ power |
+| NVMe SSD (M.2) | system disk | in the P33 HAT's M.2 slot, the OS boots from it |
 | Sense HAT | sensors | HTS221 (humidity + temp.), LPS25HB (pressure + temp.), I2C |
 | Waveshare 2.4″ LCD | display | ILI9341, 240×320, SPI, 3.3 V |
 | Cytron Maker HAT Base | base board | 40-pin ribbon to the Pi, HAT header for the Sense HAT, buzzer, buttons |
@@ -31,7 +32,7 @@ the temperature reading (the calibration corrects what is left, see
 2. Put the Sense HAT on the HAT header of the Maker HAT Base.
 3. Wire the LCD to the breakout pins of the Maker HAT Base as in the table below (power
    off; VCC to 3.3 V, never 5 V).
-4. The NVMe SSD goes on the M.2 adapter on the Pi's PCIe connector.
+4. The NVMe SSD goes in the M.2 slot of the P33 HAT, connected to the Pi's PCIe port.
 
 ### Pinout
 
