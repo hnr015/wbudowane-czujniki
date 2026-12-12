@@ -6,7 +6,7 @@ University of Science and Technology.
 Every 10 s the device measures temperature, humidity and pressure. Readings are stored
 locally (InfluxDB + Grafana) and in the cloud (ThingSpeak) and shown on an LCD. When a
 threshold is exceeded, or the device detects its own fault, it warns with the screen
-color, a buzzer and email.
+color and a buzzer (email alerts from Grafana are optional).
 
 ## Hardware
 
@@ -58,7 +58,7 @@ the temperature reading (the calibration corrects what is left, see
 ```
 Sense HAT ──I2C──► Python app (Pi 5) ──SPI──► LCD
                     │  every 10 s: read → validate → state → (buzzer)
-                    ├──► InfluxDB (every reading) ──► Grafana (charts, email alerts)
+                    ├──► InfluxDB (every reading) ──► Grafana (charts, optional email alerts)
                     └──► ThingSpeak (60 s averages, MQTT/TLS or REST)
                           ▲
                           └── after a network outage: backlog of averages from InfluxDB (bulk_update.json)
@@ -67,7 +67,7 @@ Sense HAT ──I2C──► Python app (Pi 5) ──SPI──► LCD
 | Service | Where | Port | Role |
 |---|---|---|---|
 | InfluxDB 2.x | local on the Pi | 8086 | time-series storage, also the offline buffer |
-| Grafana | local on the Pi | 3000 | dashboards, email alerts (SMTP) |
+| Grafana | local on the Pi | 3000 | dashboards, optional email alerts (SMTP) |
 | ThingSpeak | cloud | 8883 (MQTT/TLS), HTTPS | cloud storage, online charts |
 
 ## Installation
@@ -94,11 +94,11 @@ see [docs/influxdb.md](docs/influxdb.md):
 .venv/bin/python scripts/check_influxdb.py
 ```
 
-Then Grafana with the data source, the climate dashboard and the email alerts (warning and
-critical), see [docs/grafana.md](docs/grafana.md):
+Then Grafana with the data source and the climate dashboard, see
+[docs/grafana.md](docs/grafana.md). The email alerts (warning and critical) are optional:
 
 ```bash
-./scripts/setup_grafana.sh   # asks for the SMTP settings of the email alerts
+./scripts/setup_grafana.sh   # asks whether to set up email alerts, default no
 # then open http://klimat.local:3000 (first login admin / admin)
 ```
 
@@ -128,7 +128,7 @@ report/         project report (LaTeX, Polish)
 |---|---|
 | [docs/pi-setup.md](docs/pi-setup.md) | Raspberry Pi OS on the NVMe SSD, from a blank disk |
 | [docs/influxdb.md](docs/influxdb.md) | InfluxDB: install, bucket, tokens |
-| [docs/grafana.md](docs/grafana.md) | Grafana: dashboard, email alerts, SMTP |
+| [docs/grafana.md](docs/grafana.md) | Grafana: dashboard, optional email alerts |
 | [docs/thingspeak.md](docs/thingspeak.md) | ThingSpeak: channel, MQTT device, sending, offline buffer, limits, security |
 | [docs/testing.md](docs/testing.md) | tests on the Pi: fault injection, network outage, long run, thermometer comparison |
 | [docs/wireshark.md](docs/wireshark.md) | MQTT without vs with TLS in Wireshark |
@@ -276,10 +276,12 @@ in [`config/config.yaml`](config/config.yaml). If the LCD cannot be opened, the 
 logged and the app keeps measuring without it. When the app stops, the display is turned
 off, so it never shows stale values.
 
-### Email alerts
+### Email alerts (optional)
 
-Grafana emails when the state is **warning** for 5 min or **error** for 1 min, and when the
-app has written no readings for 5 min. SMTP settings and rules: [docs/grafana.md](docs/grafana.md#email-alerts).
+The system works without them: the state is shown on the LCD, by the buzzer and on the
+dashboard. If they are set up, Grafana emails when the state is **warning** for 5 min or
+**error** for 1 min, and when the app has written no readings for 5 min. SMTP settings and
+rules: [docs/grafana.md](docs/grafana.md#email-alerts-optional).
 
 ## Error codes
 

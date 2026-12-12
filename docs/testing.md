@@ -21,7 +21,8 @@ and the recovery can be seen.
 | `--inject-for` | 120 s | keep it this long, `0` = until Ctrl+C |
 | `--interval` | `sampling.interval_s` (10 s) | read more often, e.g. `1` gets to E03 in 30 s |
 
-Everything else runs as usual: state, LCD, buzzer, InfluxDB, Grafana alerts, ThingSpeak.
+Everything else runs as usual: state, LCD, buzzer, InfluxDB, Grafana alerts (if set up),
+ThingSpeak.
 The log shows `TEST MODE` lines when the fault starts and ends.
 
 ### Expected results
@@ -39,7 +40,7 @@ The log shows `TEST MODE` lines when the fault starts and ends.
 After the fault ends: the log shows `Exx cleared` and `State error -> normal`, the LCD turns
 green and the buzzer stops.
 
-Grafana email alerts need the state to last: warning 5 min, error 1 min (the rules are
+Only if the optional Grafana email alerts are set up: they need the state to last: warning 5 min, error 1 min (the rules are
 checked every minute). For the email, use `--inject-for 420` (7 min) or `--inject-for 0`.
 
 ### Procedure
@@ -47,8 +48,9 @@ checked every minute). For the email, use `--inject-for 420` (7 min) or `--injec
 1. Start the app with a fault, e.g. `.venv/bin/python -m src.main --inject hot --inject-for 420`.
 2. Check the LCD, the buzzer and the log when the fault starts (after 30 s).
 3. Check the Grafana dashboard (System state, Errors table) and Alerting > Alert rules.
-4. Wait for the email (warning ≈ 6 min, error ≈ 2 min after the start of the fault).
-5. After the fault ends, check the recovery and the "resolved" email.
+4. If email alerts are set up: wait for the email (warning ≈ 6 min, error ≈ 2 min after the
+   start of the fault).
+5. After the fault ends, check the recovery (and the "resolved" email, if set up).
 6. Ctrl+C.
 
 ### Results
@@ -150,7 +152,7 @@ Two tools:
   `normal`, then `ThingSpeak: sent ...` live again.
 - `compare_thingspeak.py`: the outage minutes show `backlog (REST)`, the rest
   `live (MQTT, +N s)`; `Missing: 0, duplicates: 0`, exit code 0.
-- Grafana: the warning email needs 5 min of warning, so a 5 min outage may not trigger it.
+- Grafana (only with email alerts set up): the warning email needs 5 min of warning, so a 5 min outage may not trigger it.
   With a longer outage the email can only go out after the network is back.
 
 **Known limit, the start of the outage:** ThingSpeak MQTT has QoS 0 only, with no
