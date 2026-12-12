@@ -23,6 +23,7 @@ logs/
 data/
 *.pcap
 *.pcapng
+captures/
 
 # Editors / OS
 .vscode/

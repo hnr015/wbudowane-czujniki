@@ -137,6 +137,11 @@ From the repo root on the Pi:
 .venv/bin/python scripts/long_run_report.py --start "2026-12-12 10:00"
 .venv/bin/python scripts/compare_thermometer.py
 
+# MQTT without vs with TLS: capture a test session on each port and compare,
+# see docs/wireshark.md
+./scripts/capture_mqtt.sh 1883
+./scripts/capture_mqtt.sh 8883
+
 # Buzzer test: plays the alarm pattern once
 .venv/bin/python -m src.buzzer
 
