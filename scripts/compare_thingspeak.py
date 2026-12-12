@@ -4,7 +4,8 @@
 Run on the Pi from the repo root, e.g. after the network outage test (docs/testing.md):
     .venv/bin/python scripts/compare_thingspeak.py             # last 3 hours
     .venv/bin/python scripts/compare_thingspeak.py --hours 1
-    .venv/bin/python scripts/compare_thingspeak.py --start "2026-12-12 10:00"   # UTC
+    .venv/bin/python scripts/compare_thingspeak.py --start "2026-12-12 10:00"   # UTC, until now
+    .venv/bin/python scripts/compare_thingspeak.py --start "2026-12-12 10:00" --hours 72
 
 For every window it prints the mean temperature in InfluxDB and in ThingSpeak and how
 the entry arrived: live (MQTT, a few seconds after the window end) or backlog (REST
@@ -32,12 +33,14 @@ from src.config import load_config  # noqa: E402
 from src.storage import Storage  # noqa: E402
 
 TOLERANCE = 0.01  # ThingSpeak gets 2 decimals
+MAX_RESULTS = 8000  # the most entries one feeds.json request returns
 
 
 def parse_args():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--hours", type=float, default=3, help="how far back (default 3)")
-    parser.add_argument("--start", help='start time in UTC, e.g. "2026-12-12 10:00" (instead of --hours)')
+    parser.add_argument("--hours", type=float,
+                        help="how far back (default 3), or with --start: how long from the start")
+    parser.add_argument("--start", help='start time in UTC, e.g. "2026-12-12 10:00"')
     parser.add_argument("--all", action="store_true", help="list every window, not only the problems")
     return parser.parse_args()
 
@@ -48,7 +51,7 @@ def thingspeak_entries(cfg, channel_id, read_key, start, stop):
         "start": start.strftime("%Y-%m-%d %H:%M:%S"),
         "end": stop.strftime("%Y-%m-%d %H:%M:%S"),
         "timezone": "Etc/UTC",
-        "results": 8000,
+        "results": MAX_RESULTS,
     }
     if read_key:
         params["api_key"] = read_key
@@ -58,8 +61,12 @@ def thingspeak_entries(cfg, channel_id, read_key, start, stop):
         sys.exit(f"ThingSpeak refused the read (HTTP {resp.status_code}): private channel? "
                  "Set TS_READ_API_KEY in .env.")
     resp.raise_for_status()
+    feeds = resp.json().get("feeds", [])
+    if len(feeds) >= MAX_RESULTS:
+        print(f"Warning: ThingSpeak returned its maximum of {MAX_RESULTS} entries, older ones are cut "
+              "off and look missing. Compare a shorter period (--start ... --hours 120).", file=sys.stderr)
     entries = []
-    for feed in resp.json().get("feeds", []):
+    for feed in feeds:
         if all(feed.get(f"field{i}") in (None, "") for i in range(1, 5)):
             continue  # e.g. the status-only test entries of check_thingspeak.py
         created = datetime.fromisoformat(feed["created_at"].replace("Z", "+00:00")).astimezone(timezone.utc)
@@ -98,8 +105,10 @@ def main():
     stop = datetime.fromtimestamp(int(now.timestamp()) // interval * interval, timezone.utc)  # complete windows only
     if args.start:
         start = datetime.strptime(args.start, "%Y-%m-%d %H:%M").replace(tzinfo=timezone.utc)
+        if args.hours:
+            stop = min(stop, start + timedelta(hours=args.hours))
     else:
-        start = stop - timedelta(hours=args.hours)
+        start = stop - timedelta(hours=args.hours or 3)
 
     storage = Storage.from_env(cfg["storage"])
     try:

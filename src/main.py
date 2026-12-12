@@ -2,6 +2,7 @@
 
     read the Sense HAT -> validate (E01-E04) -> ThingSpeak link (E06) -> state
     -> InfluxDB (E05) -> log -> LCD -> buzzer -> ThingSpeak averages + backlog
+    -> system health (every health.interval_s, src/health.py)
 
 Run on the Pi from the repo root:
     .venv/bin/python -m src.main               # normal run
@@ -31,8 +32,10 @@ from datetime import datetime, timezone
 from logging.handlers import RotatingFileHandler
 
 from src.buzzer import Buzzer, BuzzerError
+from src.calibration import Calibration
 from src.cloud import CloudConfigError, ThingSpeak
 from src.config import REPO_ROOT, ConfigError, load_config
+from src.health import Health
 from src.lcd import ILI9341, LcdError
 from src.screen import Screen
 from src.sensors import SenseHatSensors, SensorError
@@ -109,12 +112,18 @@ class App:
 
     def __init__(self, cfg: dict, storage: Storage | None = None, buzzer: Buzzer | None = None,
                  screen: Screen | None = None, cloud: ThingSpeak | None = None,
-                 sensors: SenseHatSensors | None = None) -> None:
+                 sensors: SenseHatSensors | None = None, health: Health | None = None) -> None:
         self.interval_s = float(cfg["sampling"]["interval_s"])
         self.validator = Validator(cfg["validation"])
         self.states = StateMachine(cfg.get("state") or {})
         self.storage, self.buzzer, self.screen, self.cloud = storage, buzzer, screen, cloud
-        self.sensors = sensors or SenseHatSensors()
+        self.health = health
+        if sensors is None:
+            calibration = Calibration.from_config(cfg.get("calibration"))
+            if calibration.active:
+                log.info("Calibration: %s", calibration)
+            sensors = SenseHatSensors(calibration)
+        self.sensors = sensors
         self.stop_event = threading.Event()
         self.fault_log = FaultLog()
         self.readings = 0
@@ -153,6 +162,8 @@ class App:
             self.buzzer.update(status.state)
         if self.cloud is not None:
             self.cloud.add(timestamp, reading, status.state)
+        if self.health is not None:
+            self.health.update()
 
     def run(self) -> None:
         """Run step() every interval until stop() is called."""
@@ -264,7 +275,7 @@ def main() -> None:
             except LcdError as exc:
                 # The readings still go to InfluxDB and Grafana
                 log.error("%s, running without the LCD", exc)
-        app = App(cfg, storage, buzzer, screen, cloud)
+        app = App(cfg, storage, buzzer, screen, cloud, health=Health(cfg.get("health"), storage))
         if args.inject:
             app.sensors = FaultInjector(app.sensors, args.inject, args.inject_after, args.inject_for)
         install_signal_handlers(app)

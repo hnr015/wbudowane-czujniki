@@ -10,7 +10,7 @@ from __future__ import annotations
 import math
 import os
 import socket
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import TYPE_CHECKING
 
 from dotenv import load_dotenv
@@ -25,6 +25,14 @@ if TYPE_CHECKING:
     from src.state import State
 
 ENV_KEYS = ("INFLUX_URL", "INFLUX_TOKEN", "INFLUX_ORG", "INFLUX_BUCKET")
+
+
+def flux_string(value: str) -> str:
+    return '"' + value.replace("\\", "\\\\").replace('"', '\\"') + '"'
+
+
+def flux_time(value: datetime) -> str:
+    return value.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
 class StorageConfigError(Exception):
@@ -93,6 +101,15 @@ class Storage:
             return [Fault(ErrorCode.STORAGE_WRITE, f"{type(exc).__name__}: {detail[:200]}")]
         return []
 
+    def write_fields(self, measurement: str, timestamp: datetime, fields: dict[str, float]) -> None:
+        """Write one point of another measurement (e.g. system health). Raises on failure."""
+        point = Point(measurement).tag("host", self._host).time(timestamp, WritePrecision.S)
+        for key, value in self._tags.items():
+            point.tag(key, value)
+        for name, value in fields.items():
+            point.field(name, value)
+        self._write_api.write(bucket=self._bucket, record=point)
+
     # Used by the offline buffer (src/buffer.py) to read window averages back
 
     @property
@@ -109,6 +126,33 @@ class Storage:
 
     def query_api(self):
         return self._client.query_api()
+
+    def rows(self, measurement: str, start: datetime, stop: datetime,
+             fields: tuple[str, ...] | None = None) -> list[dict]:
+        """Points of a measurement in [start, stop), oldest first, as {"time": ..., field: value}.
+
+        Only this host; test-mode points (tag test=true) are left out. For the reports
+        in scripts/ (long run, thermometer comparison)."""
+        field_filter = ""
+        if fields:
+            names = " or ".join(f"r._field == {flux_string(name)}" for name in fields)
+            field_filter = f"\n  |> filter(fn: (r) => {names})"
+        query = f'''from(bucket: {flux_string(self._bucket)})
+  |> range(start: {flux_time(start)}, stop: {flux_time(stop)})
+  |> filter(fn: (r) => r._measurement == {flux_string(measurement)} and r.host == {flux_string(self._host)})
+  |> filter(fn: (r) => not exists r.test){field_filter}
+  |> pivot(rowKey: ["_time"], columnKey: ["_field"], valueColumn: "_value")
+  |> group()
+  |> sort(columns: ["_time"])'''
+        skip = {"result", "table", "host", "test"}
+        rows = []
+        for record in self.query_api().query_stream(query):
+            row = {"time": record.get_time()}
+            for key, value in record.values.items():
+                if not key.startswith("_") and key not in skip:
+                    row[key] = value
+            rows.append(row)
+        return rows
 
     def close(self) -> None:
         self._client.close()

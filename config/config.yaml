@@ -24,6 +24,16 @@ validation:
   # E04: max allowed |T(HTS221) - T(LPS25HB)|, °C
   max_temperature_diff: 3.0
 
+calibration:
+  # Corrections found with a reference thermometer (docs/testing.md > 4,
+  # scripts/compare_thermometer.py prints the values to put here).
+  # Added to both temperatures (HTS221 and LPS25HB), °C. The Pi warms the
+  # Sense HAT, so this is usually negative.
+  temperature_offset: 0.0
+  # The humidity is first recomputed for the corrected temperature (the HTS221
+  # measures it at its own, warmer, temperature), then this is added, % RH
+  humidity_offset: 0.0
+
 state:
   # Comfort thresholds [min, max]: outside warning = warning state, outside
   # critical = error state. Error codes set the state too: E04 and E06 give
@@ -92,6 +102,13 @@ lcd:
   # If the colors look inverted (white is black), flip invert.
   bgr: true
   invert: false
+
+health:
+  # System health for the long-run test (src/health.py): Pi CPU temperature, app
+  # memory, load, free disk, throttling, uptimes. Written to InfluxDB this often
+  # (measurement below), and to the log once an hour.
+  interval_s: 60
+  measurement: system
 
 logging:
   # DEBUG, INFO, WARNING, ERROR
