@@ -15,13 +15,10 @@
     Dysk NVMe (M.2) & dysk systemowy & przez złącze PCIe, system startuje z dysku \\
     Sense HAT & czujniki & HTS221, LPS25HB (I\textsuperscript{2}C), matryca LED \\
     Waveshare 2,4\,'' LCD & wyświetlacz & sterownik ILI9341, $240\times320$, SPI, \qty{3.3}{\volt} \\
-    Cytron Maker HAT Base & płytka bazowa & taśma 40-pin do Pi, złącze HAT, brzęczyk, przyciski \\
+    Cytron Maker HAT Base & płytka bazowa & taśma 40-pin do Pi, złącze HAT, buzzer, przyciski \\
     \bottomrule
   \end{tabularx}
 \end{table}
-
-Dysk NVMe zamiast karty microSD zwiększa niezawodność przy ciągłej pracy: baza InfluxDB
-zapisuje dane co kilka sekund, a karty SD zużywają się przy częstych zapisach.
 
 \subsection{Czujniki}
 
@@ -73,7 +70,7 @@ procesora, który go nagrzewa (rozdział~\ref{sec:kalibracja}).
           minimum height=4.6cm, yshift=-0.9cm] (base) {};
     \node[anchor=north, font=\small\bfseries] at (base.north) {Maker HAT Base};
     \node[blk, fill=white, draw=orange!80!black, anchor=south west, minimum width=1.9cm]
-      at ($(base.south west)+(0.25,0.25)$) (buz) {\textbf{Brzęczyk}\\GPIO26};
+      at ($(base.south west)+(0.25,0.25)$) (buz) {\textbf{Buzzer}\\GPIO26};
     \draw[line width=4pt, gray!70!black] (pi.east) -- node[above, font=\scriptsize, text=black, align=center] {taśma\\40-pin}
       (pi.east -| base.west);
 
@@ -113,16 +110,8 @@ procesora, który go nagrzewa (rozdział~\ref{sec:kalibracja}).
     LCD CS & BCM7 (26) & \textbf{CE1}, bo CE0 (BCM8) zajmuje Sense HAT \\
     LCD DC, RST & BCM5 (29), BCM6 (31) & zwykłe wyjścia cyfrowe \\
     LCD BL & BCM18 (12) & sprzętowy PWM: jasność podświetlenia \\
-    Brzęczyk & BCM26 & na płytce Maker HAT Base, sterowany PWM \\
-    Sense HAT & BCM2, 3, 8, 23, 24, 25 & I\textsuperscript{2}C i linie matrycy LED; nieużywane do niczego innego \\
+    Buzzer & BCM26 & na płytce Maker HAT Base, sterowany PWM \\
+    Sense HAT & BCM2, 3, 8, 23, 24, 25 & I\textsuperscript{2}C i linie matrycy LED~\cite{pinout}; nieużywane do niczego innego \\
     \bottomrule
   \end{tabularx}
 \end{table}
-
-\subsection{Raspberry Pi 5 a biblioteki GPIO}
-
-Raspberry Pi 5 ma nowy układ wejść-wyjść RP1~\cite{rpi}, przez co popularna biblioteka RPi.GPIO na
-nim nie działa. Nie działają więc też przykłady producenta wyświetlacza ani biblioteka
-\kod{luma.lcd}, które z niej korzystają. Projekt używa biblioteki \kod{gpiozero}~\cite{gpiozero} (z
-\kod{lgpio}) do linii cyfrowych i PWM oraz \kod{spidev} do magistrali SPI, a sterownik
-ILI9341 napisano samodzielnie (rozdział~\ref{sec:lcd}).

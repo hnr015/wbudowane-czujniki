@@ -17,8 +17,8 @@ przyczyna.
     Stan & Wartość & Kiedy & Reakcja \\
     \midrule
     normalny & 0 & pomiary poprawne i w progach ostrzegawczych & zielony pasek LCD \\
-    ostrzeżenie & 1 & przekroczony próg ostrzegawczy albo E04, E06 & żółty pasek, e-mail po \qty{5}{\minute} \\
-    błąd & 2 & przekroczony próg krytyczny albo E01, E02, E03, E05 & czerwony ekran, brzęczyk, e-mail po \qty{1}{\minute} \\
+    ostrzeżenie & 1 & przekroczony próg ostrzegawczy albo E04, E06 & żółty pasek \\
+    błąd & 2 & przekroczony próg krytyczny albo E01, E02, E03, E05 & czerwony ekran, buzzer \\
     \bottomrule
   \end{tabularx}
 \end{table}
@@ -43,7 +43,7 @@ Ciśnienie nie ma progów komfortu, podlega tylko walidacji (E02).
 histerezy, zanim stan się obniży. Ostrzeżenie o temperaturze powyżej
 \qty{26}{\celsius} kończy się więc dopiero przy \qty{25.5}{\celsius} lub mniej. Bez
 histerezy wartość wahająca się wokół progu (szum czujnika $\pm$ kilka setnych stopnia)
-przełączałaby stan przy każdym pomiarze, a z nim kolor ekranu, brzęczyk i e-maile.
+przełączałaby stan przy każdym pomiarze, a z nim kolor ekranu i buzzer.
 
 Stan jest zapisywany w InfluxDB z każdym pomiarem (pole \kod{state}), a jego zmiana
 (lub zmiana przyczyny) jest zapisywana w logu jeden raz.
@@ -95,29 +95,11 @@ Po zatrzymaniu programu ekran jest wygaszany, żeby nie pokazywał nieaktualnych
 
 \zrzut[0.6\linewidth]{lcd-foto.jpg}{Wyświetlacz LCD na urządzeniu (zdjęcie)}{fig:lcd-foto}
 
-\subsection{Brzęczyk}
+\subsection{Buzzer}
 
-W stanie błędu brzęczyk na płytce Maker HAT Base (GPIO26) wydaje trzy krótkie sygnały
+W stanie błędu buzzer na płytce Maker HAT Base (GPIO26) wydaje trzy krótkie sygnały
 (\qty{0.2}{\second} dźwięku, \qty{0.2}{\second} przerwy) i powtarza je po
 \qty{30}{\second} ciszy, dopóki stan nie zmieni się na inny. Ton to sygnał PWM
-\qty{2000}{\hertz} o wypełnieniu \qty{50}{\percent}, bo brzęczyk piezoelektryczny
+\qty{2000}{\hertz} o wypełnieniu \qty{50}{\percent}, bo buzzer piezoelektryczny
 potrzebuje przebiegu zmiennego. Wzór dźwięku jest odtwarzany w osobnym wątku, więc nie
-opóźnia pętli głównej. Ostrzeżenia nie włączają brzęczyka.
-
-\subsection{Powiadomienia e-mail}
-
-E-maile wysyła Grafana na podstawie pola \kod{state} w InfluxDB
-(rozdział~\ref{sec:lokalnie}):
-
-\begin{itemize}
-  \item ostrzeżenie: stan 1 przez \qty{5}{\minute},
-  \item stan krytyczny: stan 2 przez \qty{1}{\minute} albo brak nowych pomiarów przez
-        \qty{5}{\minute} (aplikacja nie działa),
-  \item drugi e-mail informuje o ustąpieniu problemu.
-\end{itemize}
-
-Opóźnienia ograniczają liczbę wiadomości przy krótkotrwałych zdarzeniach. Alarm o braku
-pomiarów jest istotny, bo jeśli aplikacja przestanie działać, nie wyśle już żadnego
-sygnału. Wykrywa to wtedy niezależny proces, czyli Grafana.
-
-\zrzut[0.7\linewidth]{email-alert.png}{E-mail z alertem z Grafany}{fig:email}
+opóźnia pętli głównej. Ostrzeżenia nie włączają buzzera.

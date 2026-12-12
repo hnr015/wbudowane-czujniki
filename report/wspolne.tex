@@ -1,10 +1,16 @@
-% Raport projektu: wbudowany system monitoringu klimatu w pomieszczeniu.
+% Wspólna treść raportu dla obu kursów. Nie kompiluje się go bezpośrednio: pliki
+% raport-systemy-wbudowane.tex i raport-czujniki.tex ustawiają dane strony tytułowej
+% (\tytulKurs, \tytulTemat, \tytulProwadzacy) i wczytują ten plik.
 % Kompilacja (z katalogu report/):
-%   latexmk -pdf raport.tex        (TeX Live / MiKTeX)
-%   tectonic raport.tex            (alternatywa, sama pobiera pakiety)
+%   latexmk -pdf raport-systemy-wbudowane.tex raport-czujniki.tex   (TeX Live / MiKTeX)
+%   tectonic raport-systemy-wbudowane.tex                         (sama pobiera pakiety)
 % Zrzuty ekranu wrzucamy do report/img/ pod nazwami z makr \zrzut{...}: dopóki pliku
 % nie ma, w PDF jest ramka z opisem, co trzeba wstawić. Miejsca do uzupełnienia są
 % oznaczone na czerwono (\uzupelnij{...}); lista na końcu dokumentu.
+
+\ifdefined\tytulKurs\else
+  \errmessage{Kompiluj raport-systemy-wbudowane.tex albo raport-czujniki.tex, nie wspolne.tex}
+\fi
 
 \documentclass[11pt,a4paper]{article}
 
@@ -78,7 +84,6 @@
   \end{figure}}
 
 \newcommand{\kod}[1]{\texttt{#1}}
-\newcommand{\repo}{\url{https://github.com/hnr015/wbudowane-czujniki}}
 
 \begin{document}
 
@@ -87,22 +92,23 @@
 \begin{titlepage}
   \centering
   {\large Politechnika Wrocławska\par}
-  {\large \uzupelnij{wydział, kierunek}\par}
+  {\large Wydział Informatyki i Telekomunikacji\par}
+  {\large Kierunek: Teleinformatyka\par}
   \vspace{3cm}
-  {\LARGE\bfseries Wbudowany system monitoringu klimatu\\[0.3em] w pomieszczeniu\par}
+  {\LARGE\bfseries \tytulTemat\par}
   \vspace{1cm}
   {\large Raport z projektu\par}
   \vspace{0.5cm}
-  {\normalsize Systemy Wbudowane 2\\Czujniki w sieciach sensorowych\par}
+  {\normalsize \tytulKurs\par}
   \vfill
   \begin{tabular}{rl}
-    Autor: & Konrad Mauersberg, \uzupelnij{nr albumu} \\
-    Prowadzący: & \uzupelnij{prowadzący obu kursów} \\
-    Repozytorium: & \repo \\
+    Autorzy: & Konrad Mauersberg 263734 \\
+             & Bartosz Olszewski 294756 \\[0.5em]
+    Prowadzący: & \tytulProwadzacy \\
   \end{tabular}
   \vspace{1.5cm}
 
-  {\large Wrocław, \uzupelnij{data oddania}\par}
+  {\large Wrocław, rok akademicki 2026/2027\par}
 \end{titlepage}
 \hypersetup{pageanchor=true}
 

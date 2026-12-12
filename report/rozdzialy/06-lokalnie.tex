@@ -41,8 +41,8 @@ w okresie retencji.
 \subsection{Grafana}
 
 Grafana~\cite{grafana} (port 3000) jest konfigurowana automatycznie (\emph{provisioning}) przez skrypt
-\kod{setup\_grafana.sh}: źródło danych InfluxDB z językiem Flux, panel
-\emph{Indoor climate} i reguły alertów. Panel (rysunek~\ref{fig:grafana}) zawiera:
+\kod{setup\_grafana.sh}: źródło danych InfluxDB z językiem Flux
+i panel \emph{Indoor climate}. Panel (rysunek~\ref{fig:grafana}) zawiera:
 
 \begin{itemize}
   \item stan systemu i ostatnie wartości z kolorami według progów,
@@ -54,9 +54,6 @@ Grafana~\cite{grafana} (port 3000) jest konfigurowana automatycznie (\emph{provi
 \end{itemize}
 
 \zrzut{grafana-panel.png}{Panel \emph{Indoor climate} w Grafanie}{fig:grafana}
-
-Reguły alertów odczytują pole \kod{state} z ostatnich \qty{5}{\minute} i są sprawdzane co
-minutę. Kontakt e-mail korzysta z serwera SMTP (np. Gmail z hasłem aplikacji).
 
 \subsection{Stan Raspberry Pi}
 \label{sec:zdrowie}

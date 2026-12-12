@@ -3,15 +3,14 @@
 
 Każdy moduł sprawdzono najpierw na komputerze PC z atrapami sprzętu (Sense HAT, linie
 GPIO, SPI, InfluxDB, ThingSpeak), a potem na urządzeniu. Ten rozdział opisuje testy
-całego systemu na Raspberry Pi. Procedury krok po kroku są w \kod{docs/testing.md}
-i \kod{docs/wireshark.md}.
+całego systemu na Raspberry Pi. Procedury krok po kroku są w \kod{docs/testing.md}.
 
 \subsection{Tryb testowy: wstrzykiwanie usterek}
 
 Czujnika Sense HAT nie da się bezpiecznie odłączyć ani podgrzać, dlatego aplikacja ma tryb
 testowy (\kod{-{}-inject}), który zmienia jej własne odczyty: usterka zaczyna się po
 \qty{30}{\second} i trwa zadany czas, po czym odczyty wracają do rzeczywistych. Widać więc
-i alarm, i powrót do normy. Cała reszta (stan, LCD, brzęczyk, InfluxDB, Grafana,
+i alarm, i powrót do normy. Cała reszta (stan, LCD, buzzer, InfluxDB, Grafana,
 ThingSpeak) działa normalnie, a punkty w InfluxDB mają znacznik \kod{test=true}.
 
 \begin{table}[H]
@@ -21,7 +20,7 @@ ThingSpeak) działa normalnie, a punkty w InfluxDB mają znacznik \kod{test=true
   \small
   \begin{tabularx}{\linewidth}{lLllc}
     \toprule
-    Usterka & Co jest wstrzykiwane & Kod, stan & LCD, brzęczyk & Wynik \\
+    Usterka & Co jest wstrzykiwane & Kod, stan & LCD, buzzer & Wynik \\
     \midrule
     \kod{out-of-range} & wilgotność \qty{120}{\percent}, ciśnienie \qty{0}{\hecto\pascal} & E02, błąd & czerwony, tak & \wynik \\
     \kod{frozen} & te same wartości w każdym odczycie & E03 po 30 odczytach, błąd & czerwony, tak & \wynik \\
@@ -35,12 +34,9 @@ ThingSpeak) działa normalnie, a punkty w InfluxDB mają znacznik \kod{test=true
 \end{table}
 
 Po ustąpieniu usterki oczekiwane są: wpis w logu o ustąpieniu kodu, powrót do stanu
-normalnego, zielony ekran i cisza. E-maile z Grafany wymagają dłuższego stanu
-(ostrzeżenie \qty{5}{\minute}, błąd \qty{1}{\minute}), dlatego test e-maili wykonano
-z usterką trwającą \qty{7}{\minute}.
+normalnego, zielony ekran i cisza.
 
-\uzupelnij{data testu, uwagi, czy e-maile (alert i jego ustąpienie) dotarły i z jakim
-opóźnieniem}
+\uzupelnij{data testu, uwagi}
 
 \zrzut{test-tryb-lcd.jpg}{Ekran w stanie błędu podczas wstrzykniętej usterki}{fig:test-tryb}
 
@@ -58,7 +54,7 @@ brakują lub są zdublowane.
 Oczekiwane zachowanie:
 
 \begin{itemize}
-  \item w trakcie awarii: E06, stan ostrzeżenia, żółty pasek, bez brzęczyka; pomiary
+  \item w trakcie awarii: E06, stan ostrzeżenia, żółty pasek, bez buzzera; pomiary
         dalej trafiają do InfluxDB,
   \item po powrocie sieci: ponowne połączenie, w ciągu \qty{15}{\second} wpis
         \kod{ThingSpeak backlog: sent N windows over REST}, ustąpienie E06, dalej
@@ -167,8 +163,3 @@ dokładnością HTS221 ($\pm$\qty{0.5}{\celsius}, $\pm$\qty{3.5}{\rh}) i wzorca.
 
 \uzupelnij{wnioski: czy różnica była stała, jak zależała od temperatury procesora,
 czy po kalibracji mieści się w dokładności}
-
-\subsection{MQTT bez TLS i z TLS}
-
-Wyniki analizy w Wiresharku są w rozdziale~\ref{sec:wireshark}
-(tabela~\ref{tab:wireshark}).
