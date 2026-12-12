@@ -30,6 +30,7 @@ import requests
 
 from src.cloud import FIELDS, STATE_FIELD, Average
 from src.state import State
+from src.storage import flux_string, flux_time
 
 if TYPE_CHECKING:
     from src.storage import Storage
@@ -62,14 +63,6 @@ class LastSent:
             os.replace(tmp, self._path)  # atomic: never a half-written file
         except OSError as exc:
             log.warning("Cannot save %s: %s", self._path, exc)
-
-
-def flux_string(value: str) -> str:
-    return '"' + value.replace("\\", "\\\\").replace('"', '\\"') + '"'
-
-
-def flux_time(value: datetime) -> str:
-    return value.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
 class Backlog:

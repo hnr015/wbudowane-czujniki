@@ -46,6 +46,8 @@ After [InfluxDB](influxdb.md), from the repo root on the Pi:
 | Humidity | chart with dashed lines at the thresholds |
 | Pressure | chart |
 | Errors | readings with error codes in the selected range, newest first |
+| Pi CPU and Sense HAT temperature | CPU temperature (`system` measurement, [`src/health.py`](../src/health.py)) next to the HTS221: shows how the Pi warms the Sense HAT |
+| App memory | memory used by the app; steady growth over days would be a leak (long-run test, [testing.md > 3](testing.md#3-long-run-test)) |
 
 Charts show the mean per time bucket. The threshold colors and lines are copies of
 `state.thresholds` in [`config/config.yaml`](../config/config.yaml): when you change the

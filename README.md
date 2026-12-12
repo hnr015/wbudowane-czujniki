@@ -102,8 +102,9 @@ nano .env                                      # TS_CHANNEL_ID, TS_WRITE_API_KEY
 
 - `.env`: secrets only (template in [.env.example](.env.example)). Never commit it.
 - [`config/config.yaml`](config/config.yaml): non-secret settings such as the sampling interval,
-  validation limits, the InfluxDB measurement, state thresholds, the buzzer, the LCD
-  (pins, rotation, brightness), the ThingSpeak broker and log level.
+  validation limits, the calibration, the InfluxDB measurement, state thresholds, the
+  buzzer, the LCD (pins, rotation, brightness), the ThingSpeak broker, system health and
+  log level.
 
 ## Usage
 
@@ -131,6 +132,11 @@ From the repo root on the Pi:
 ./scripts/network_outage.sh 5
 .venv/bin/python scripts/compare_thingspeak.py --hours 1
 
+# Long-run test report (readings, gaps, states, errors, system health) and the
+# comparison with a reference thermometer (data/thermometer.csv), see docs/testing.md
+.venv/bin/python scripts/long_run_report.py --start "2026-12-12 10:00"
+.venv/bin/python scripts/compare_thermometer.py
+
 # Buzzer test: plays the alarm pattern once
 .venv/bin/python -m src.buzzer
 
@@ -146,6 +152,7 @@ From the repo root on the Pi:
 |---|---|
 | [`src/main.py`](src/main.py) | main loop |
 | [`src/sensors.py`](src/sensors.py) | Sense HAT reading |
+| [`src/calibration.py`](src/calibration.py) | temperature / humidity correction from a reference thermometer |
 | [`src/validation.py`](src/validation.py) | validation, error codes |
 | [`src/state.py`](src/state.py) | system state normal / warning / error, thresholds |
 | [`src/buzzer.py`](src/buzzer.py) | buzzer alarm in the error state (GPIO26, PWM) |
@@ -155,6 +162,7 @@ From the repo root on the Pi:
 | [`src/cloud.py`](src/cloud.py) | ThingSpeak: 60 s averages over MQTT/TLS |
 | [`src/buffer.py`](src/buffer.py) | offline buffer: missed windows from InfluxDB via `bulk_update.json` |
 | [`src/testmode.py`](src/testmode.py) | test mode: sensor fault injection |
+| [`src/health.py`](src/health.py) | system health to InfluxDB: CPU temperature, memory, throttling |
 | [`src/config.py`](src/config.py) | loads `config/config.yaml` |
 
 ### Main loop, logs and stopping
@@ -164,7 +172,7 @@ rate:
 
 ```
 read Sense HAT → validate (E01–E04) → ThingSpeak link (E06) → state → InfluxDB (E05)
-→ log → LCD → buzzer → ThingSpeak averages + backlog
+→ log → LCD → buzzer → ThingSpeak averages + backlog → system health (every 60 s)
 ```
 
 - **Logs** go to the console and to `logs/klimat.log` (rotated at 1 MB, 5 old files kept,
