@@ -1,11 +1,12 @@
 #!/usr/bin/env bash
-# Install Grafana OSS on the Pi and provision the InfluxDB data source, the
-# climate dashboard and the email alerts from this repo. Safe to run again
-# (re-provisions everything, asks for the email settings only the first time).
+# Install Grafana OSS on the Pi and provision the InfluxDB data source and the
+# climate dashboard from this repo, plus the email alerts if you want them (optional,
+# off by default). Safe to run again (re-provisions everything, offers the email
+# alerts only while they are not set up).
 # Needs InfluxDB set up first: ./scripts/setup_influxdb.sh
 # Run on the Pi from the repo root, as your normal user:
 #   ./scripts/setup_grafana.sh           # install / update
-#   ./scripts/setup_grafana.sh --email   # change the SMTP and alert email settings
+#   ./scripts/setup_grafana.sh --email   # set up or change the optional email alerts
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
@@ -102,7 +103,7 @@ sudo install -m 644 grafana/provisioning/dashboards/klimat.yaml "$PROVISIONING/d
 sudo install -d -m 755 -o grafana -g grafana "$DASHBOARDS"
 sudo install -m 644 -o grafana -g grafana grafana/dashboards/*.json "$DASHBOARDS/"
 
-echo "==> Email alerts (SMTP)"
+echo "==> Email alerts (optional)"
 configure_email() {
   cat <<'TXT'
     Grafana sends the alert emails through an SMTP server. For Gmail:
@@ -144,7 +145,7 @@ if [[ $EMAIL_SETUP -eq 1 ]]; then
   configure_email
 elif ! sudo test -f "$ALERTS_ENV"; then
   reply=n
-  if [[ -t 0 ]]; then read -r -p "    Set up email alerts now? [Y/n] " reply; reply=${reply:-y}; fi
+  if [[ -t 0 ]]; then read -r -p "    Set up the optional email alerts now? [y/N] " reply; reply=${reply:-n}; fi
   if [[ $reply =~ ^[Yy] ]]; then configure_email; fi
 fi
 
@@ -156,7 +157,7 @@ if sudo test -f "$ALERTS_ENV"; then
 else
   # Without the settings the contact point has no address and Grafana would not start
   sudo rm -f "$DROPIN" "$PROVISIONING"/alerting/klimat-*.yaml
-  echo "    skipped, set up later with: ./scripts/setup_grafana.sh --email"
+  echo "    not set up (optional), add later with: ./scripts/setup_grafana.sh --email"
 fi
 
 echo "==> Service (restart loads the provisioning)"
