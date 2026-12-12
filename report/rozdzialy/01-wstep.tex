@@ -1,0 +1,66 @@
+\section{Wstęp}
+
+\subsection{Cel projektu}
+
+Celem projektu było zbudowanie urządzenia, które w sposób ciągły monitoruje klimat
+w pomieszczeniu: temperaturę, wilgotność względną i ciśnienie atmosferyczne. Urządzenie:
+
+\begin{itemize}
+  \item co \qty{10}{\second} odczytuje czujniki i sprawdza poprawność pomiarów,
+  \item zapisuje każdy pomiar lokalnie (InfluxDB) i pokazuje je na wykresach (Grafana),
+  \item wysyła średnie minutowe do chmury (ThingSpeak) przez MQTT z szyfrowaniem TLS,
+  \item wyświetla bieżące wartości i stan systemu na wyświetlaczu LCD,
+  \item ostrzega o przekroczeniu progów komfortu i o własnych usterkach: kolorem ekranu,
+        sygnałem dźwiękowym i wiadomością e-mail,
+  \item nie gubi danych przy braku sieci: po jej powrocie dosyła zaległe średnie do chmury.
+\end{itemize}
+
+\subsection{Zakres w ramach dwóch kursów}
+
+Projekt łączy dwa kursy. Tabela~\ref{tab:kursy} pokazuje, które części dotyczą którego
+z nich.
+
+\begin{table}[H]
+  \centering
+  \caption{Podział zagadnień między kursy}
+  \label{tab:kursy}
+  \begin{tabularx}{\linewidth}{lL}
+    \toprule
+    Kurs & Zagadnienia (rozdział) \\
+    \midrule
+    Systemy Wbudowane 2 &
+      platforma sprzętowa i połączenia (\ref{sec:sprzet}), architektura i pętla główna
+      (\ref{sec:oprogramowanie}), stany systemu, własny sterownik LCD po SPI, brzęczyk PWM
+      (\ref{sec:stany}), niezawodność: obsługa błędów, zamykanie, test długotrwały
+      (\ref{sec:testy}) \\
+    Czujniki w sieciach sensorowych &
+      czujniki, walidacja pomiarów i kody błędów, kalibracja (\ref{sec:pomiary}),
+      przechowywanie i wizualizacja danych (\ref{sec:lokalnie}), transmisja do chmury,
+      MQTT i QoS, bufor offline (\ref{sec:chmura}), bezpieczeństwo transmisji i analiza
+      w Wiresharku (\ref{sec:bezpieczenstwo}) \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\subsection{Organizacja pracy}
+
+Kod, dokumentacja i ten raport są w repozytorium \repo. Prace podzielono na 33 zgłoszenia
+(\emph{issues}) w serwisie GitHub, zgrupowane w trzy sprinty:
+
+\begin{enumerate}
+  \item \textbf{Sprint 1} (\#1--\#9): przygotowanie Raspberry Pi, odczyt czujników co
+        \qty{10}{\second}, walidacja i kody błędów, InfluxDB, panel w Grafanie.
+  \item \textbf{Sprint 2} (\#10--\#21): stany systemu, brzęczyk, alerty e-mail, sterownik
+        i ekran LCD, kanał ThingSpeak, wysyłanie średnich, bufor offline, pętla główna.
+  \item \textbf{Sprint 3} (\#22--\#27): tryb testowy, test awarii sieci, test długotrwały
+        z porównaniem z termometrem, analiza MQTT w Wiresharku, dokumentacja.
+\end{enumerate}
+
+Zgłoszenia \#28--\#33 to funkcje opcjonalne (rozdział~\ref{sec:podsumowanie}). Każde
+zgłoszenie realizowano na osobnej gałęzi \kod{feature/<nr>-<nazwa>} odgałęzionej od
+\kod{develop} i włączano do niej przez \emph{pull request}. Po zakończeniu sprintu gałąź
+\kod{develop} trafiała do \kod{main}, a stan oznaczano znacznikiem \kod{sprint-N}.
+
+Instrukcje instalacji i użycia są w pliku \kod{README.md}, a szczegóły poszczególnych
+części w katalogu \kod{docs/}. Raport opisuje rozwiązanie i wyniki, nie powtarza
+wszystkich kroków instalacji.

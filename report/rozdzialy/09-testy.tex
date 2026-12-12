@@ -1,0 +1,174 @@
+\section{Testy}
+\label{sec:testy}
+
+Każdy moduł sprawdzono najpierw na komputerze PC z atrapami sprzętu (Sense HAT, linie
+GPIO, SPI, InfluxDB, ThingSpeak), a potem na urządzeniu. Ten rozdział opisuje testy
+całego systemu na Raspberry Pi. Procedury krok po kroku są w \kod{docs/testing.md}
+i \kod{docs/wireshark.md}.
+
+\subsection{Tryb testowy: wstrzykiwanie usterek}
+
+Czujnika Sense HAT nie da się bezpiecznie odłączyć ani podgrzać, dlatego aplikacja ma tryb
+testowy (\kod{-{}-inject}), który zmienia jej własne odczyty: usterka zaczyna się po
+\qty{30}{\second} i trwa zadany czas, po czym odczyty wracają do rzeczywistych. Widać więc
+i alarm, i powrót do normy. Cała reszta (stan, LCD, brzęczyk, InfluxDB, Grafana,
+ThingSpeak) działa normalnie, a punkty w InfluxDB mają znacznik \kod{test=true}.
+
+\begin{table}[H]
+  \centering
+  \caption{Tryb testowy: oczekiwane i uzyskane wyniki}
+  \label{tab:test-tryb}
+  \small
+  \begin{tabularx}{\linewidth}{lLllc}
+    \toprule
+    Usterka & Co jest wstrzykiwane & Kod, stan & LCD, brzęczyk & Wynik \\
+    \midrule
+    \kod{out-of-range} & wilgotność \qty{120}{\percent}, ciśnienie \qty{0}{\hecto\pascal} & E02, błąd & czerwony, tak & \wynik \\
+    \kod{frozen} & te same wartości w każdym odczycie & E03 po 30 odczytach, błąd & czerwony, tak & \wynik \\
+    \kod{no-response} & wyjątek przy odczycie & E01, błąd & czerwony, \kod{-{}-}, tak & \wynik \\
+    \kod{nan} & wilgotność NaN & E01, błąd & czerwony, tak & \wynik \\
+    \kod{mismatch} & temperatura LPS25HB $+\qty{5}{\celsius}$ & E04, ostrzeżenie & żółty, nie & \wynik \\
+    \kod{warm} & temperatura \qty{27}{\celsius} & próg ostrzegawczy & żółty, nie & \wynik \\
+    \kod{hot} & temperatura \qty{31}{\celsius} & próg krytyczny, błąd & czerwony, tak & \wynik \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+Po ustąpieniu usterki oczekiwane są: wpis w logu o ustąpieniu kodu, powrót do stanu
+normalnego, zielony ekran i cisza. E-maile z Grafany wymagają dłuższego stanu
+(ostrzeżenie \qty{5}{\minute}, błąd \qty{1}{\minute}), dlatego test e-maili wykonano
+z usterką trwającą \qty{7}{\minute}.
+
+\uzupelnij{data testu, uwagi, czy e-maile (alert i jego ustąpienie) dotarły i z jakim
+opóźnieniem}
+
+\zrzut{test-tryb-lcd.jpg}{Ekran w stanie błędu podczas wstrzykniętej usterki}{fig:test-tryb}
+
+\subsection{Awaria sieci}
+\label{sec:test-siec}
+
+Test sprawdza bufor offline (rozdział~\ref{sec:bufor}). Skrypt
+\kod{network\_outage.sh} wyłącza Wi-Fi na zadany czas i sam je włącza (działa
+w tle, więc sieć wraca mimo zerwania sesji SSH), a godziny zapisuje w logu. Po teście
+skrypt \kod{compare\_thingspeak.py} porównuje okna minutowe w InfluxDB z wpisami
+w kanale ThingSpeak i dla każdego okna podaje, czy dotarło na żywo (MQTT, kilka sekund
+po końcu okna), czy z bufora (REST, dokładnie o końcu okna), a także które okna
+brakują lub są zdublowane.
+
+Oczekiwane zachowanie:
+
+\begin{itemize}
+  \item w trakcie awarii: E06, stan ostrzeżenia, żółty pasek, bez brzęczyka; pomiary
+        dalej trafiają do InfluxDB,
+  \item po powrocie sieci: ponowne połączenie, w ciągu \qty{15}{\second} wpis
+        \kod{ThingSpeak backlog: sent N windows over REST}, ustąpienie E06, dalej
+        wysyłanie na żywo,
+  \item w kanale: okna z czasu awarii jako \emph{backlog}, reszta \emph{live}; brak
+        duplikatów; możliwe 1--2 brakujące okna na samym początku awarii (QoS 0).
+\end{itemize}
+
+\begin{table}[H]
+  \centering
+  \caption{Test awarii sieci}
+  \label{tab:test-siec}
+  \begin{tabular}{lccccc}
+    \toprule
+    Awaria & Okna & Z bufora & Brakujące & Duplikaty & E06, LCD \\
+    \midrule
+    \qty{5}{\minute} & \wynik & \wynik & \wynik & \wynik & \wynik \\
+    \qty{30}{\minute} & \wynik & \wynik & \wynik & \wynik & \wynik \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\uzupelnij{data, godziny awarii z \kod{logs/network\_outage.log}, fragment wyniku
+\kod{compare\_thingspeak.py}, czy wystąpiło brakujące okno na początku awarii}
+
+\zrzut{thingspeak-awaria.png}{Wykres kanału ThingSpeak w okolicy awarii sieci}{fig:test-siec}
+
+\subsection{Test długotrwały}
+
+Urządzenie pracowało nieprzerwanie przez \uzupelnij{liczba dni} dni. Podsumowanie
+z InfluxDB przygotował skrypt \kod{long\_run\_report.py}: liczba pomiarów w stosunku do
+oczekiwanej, przerwy, wartości minimalne, średnie i maksymalne, czas w każdym stanie,
+kody błędów, temperatura procesora, trend pamięci aplikacji, dławienie, restarty.
+
+\begin{table}[H]
+  \centering
+  \caption{Test długotrwały: kryteria i wyniki}
+  \label{tab:test-dlugi}
+  \begin{tabularx}{\linewidth}{lLc}
+    \toprule
+    Kryterium & Warunek zaliczenia & Wynik \\
+    \midrule
+    Kompletność pomiarów & $\geq\qty{99}{\percent}$ oczekiwanych, każda przerwa wyjaśniona & \wynik \\
+    Restarty aplikacji & 0 nieplanowanych, brak błędów krytycznych w logu & \wynik \\
+    Pamięć aplikacji & brak stałego wzrostu, trend $<\qty{1}{\mega\byte}$ na dobę & \wynik \\
+    Temperatura procesora & poniżej \qty{80}{\celsius} (próg dławienia Pi 5) & \wynik \\
+    Dławienie, zasilanie & brak (\kod{get\_throttled} = 0) & \wynik \\
+    Wolne miejsce na dysku & bez szybkiego spadku & \wynik \\
+    ThingSpeak & brak brakujących i zdublowanych okien (poza znanym początkiem awarii) & \wynik \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\begin{table}[H]
+  \centering
+  \caption{Test długotrwały: zmierzone warunki w pomieszczeniu}
+  \label{tab:test-dlugi-pomiary}
+  \begin{tabular}{lccc}
+    \toprule
+    Wielkość & Minimum & Średnia & Maksimum \\
+    \midrule
+    Temperatura [\unit{\celsius}] & \wynik & \wynik & \wynik \\
+    Wilgotność [\unit{\rh}] & \wynik & \wynik & \wynik \\
+    Ciśnienie [\unit{\hecto\pascal}] & \wynik & \wynik & \wynik \\
+    Temperatura procesora [\unit{\celsius}] & \wynik & \wynik & \wynik \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\uzupelnij{daty rozpoczęcia i zakończenia, przerwy i ich przyczyny, czas w stanach
+ostrzeżenia i błędu z przyczynami, obserwacje z panelu Grafany}
+
+\zrzut{grafana-dlugi.png}{Panel Grafany z całego okresu testu długotrwałego}{fig:test-dlugi}
+
+\subsection{Porównanie z termometrem odniesienia}
+\label{sec:test-termometr}
+
+Wzorzec: \uzupelnij{model termometru-higrometru i jego dokładność}. Stał obok Raspberry
+Pi na tej samej wysokości, w odległości \qtyrange{10}{20}{\centi\metre}, z dala od
+słońca i grzejnika. Odczyty zapisywano kilka razy dziennie w czasie testu długotrwałego,
+w różnych warunkach (rano, wieczorem, przy włączonym i wyłączonym ogrzewaniu). Skrypt
+\kod{compare\_thermometer.py} wyznaczył różnice i proponowaną kalibrację
+(rozdział~\ref{sec:kalibracja}).
+
+\begin{table}[H]
+  \centering
+  \caption{Różnice Sense HAT $-$ wzorzec przed i po kalibracji}
+  \label{tab:test-termometr}
+  \begin{tabular}{lcc}
+    \toprule
+    Miara & Przed kalibracją & Po kalibracji \\
+    \midrule
+    Liczba odczytów & \wynik & \wynik \\
+    Temperatura: średnia różnica [\unit{\celsius}] & \wynik & \wynik \\
+    Temperatura: największa różnica [\unit{\celsius}] & \wynik & \wynik \\
+    Wilgotność: średnia różnica [\unit{\rh}] & \wynik & \wynik \\
+    Wilgotność: największa różnica [\unit{\rh}] & \wynik & \wynik \\
+    Korelacja różnicy temperatur z temperaturą CPU & \wynik & -- \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+Zastosowana kalibracja: $\Delta T = $ \wynik\,\unit{\celsius}, $\Delta RH = $
+\wynik\,\unit{\rh}, od \uzupelnij{data}. Różnice po kalibracji porównano z łączną
+dokładnością HTS221 ($\pm$\qty{0.5}{\celsius}, $\pm$\qty{3.5}{\rh}) i wzorca.
+
+\uzupelnij{wnioski: czy różnica była stała, jak zależała od temperatury procesora,
+czy po kalibracji mieści się w dokładności}
+
+\subsection{MQTT bez TLS i z TLS}
+
+Wyniki analizy w Wiresharku są w rozdziale~\ref{sec:wireshark}
+(tabela~\ref{tab:wireshark}).

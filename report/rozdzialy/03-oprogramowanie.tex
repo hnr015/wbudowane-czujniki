@@ -1,0 +1,125 @@
+\section{Architektura oprogramowania}
+\label{sec:oprogramowanie}
+
+\subsection{Przepływ danych}
+
+Aplikacja jest napisana w Pythonie i działa na Raspberry Pi jako jeden proces. Na tym
+samym Pi działają usługi InfluxDB i Grafana, a ThingSpeak jest usługą w chmurze
+(rysunek~\ref{fig:przeplyw}).
+
+\begin{figure}[htbp]
+  \centering
+  \begin{tikzpicture}[
+      font=\small,
+      box/.style={draw, rounded corners, thick, align=center, minimum height=1cm, inner sep=5pt},
+      arr/.style={-{Stealth[length=2.5mm]}, thick},
+      lab/.style={font=\scriptsize, align=center},
+    ]
+    \node[box, fill=blue!6] (hat) at (0,0) {Sense HAT\\HTS221, LPS25HB};
+    \node[box, fill=green!8, minimum width=4.4cm, minimum height=1.9cm] (app) at (5,0)
+      {\textbf{Aplikacja (Python, Pi 5)}\\co 10\,s: odczyt $\rightarrow$ walidacja\\$\rightarrow$ stan $\rightarrow$ sygnalizacja};
+    \node[box, fill=violet!6, minimum width=2cm] (lcd) at (10,0.55) {LCD ILI9341};
+    \node[box, fill=orange!8, minimum width=2cm] (buz) at (10,-0.75) {Brzęczyk};
+    \node[box, fill=gray!8] (influx) at (2.6,-3.2) {InfluxDB\\(każdy pomiar)};
+    \node[box, fill=gray!8] (grafana) at (2.6,-5.2) {Grafana\\wykresy, alerty e-mail};
+    \node[box, fill=cyan!8] (ts) at (8.6,-3.2) {ThingSpeak\\(średnie 60\,s)};
+
+    \draw[arr] (hat) -- node[above, lab] {I\textsuperscript{2}C} (app);
+    \draw[arr] (app.east |- lcd) -- node[above, lab] {SPI} (lcd);
+    \draw[arr] (app.east |- buz) -- node[above, lab] {PWM} (buz);
+    \draw[arr] ($(app.south)+(-1.2,0)$) -- (influx.north);
+    \draw[arr] (influx) -- (grafana);
+    \draw[arr] ($(app.south)+(1.2,0)$) -- node[right, lab, xshift=2pt] {MQTT/TLS\\port 8883} (ts.north);
+    \draw[arr, dashed] (influx.east) -- node[below, lab, yshift=-2pt] {po awarii sieci:\\zaległe średnie (REST)} (ts.west);
+  \end{tikzpicture}
+  \caption{Przepływ danych}
+  \label{fig:przeplyw}
+\end{figure}
+
+\subsection{Moduły}
+
+\begin{table}[H]
+  \centering
+  \caption{Moduły aplikacji (katalog \kod{src/})}
+  \label{tab:moduly}
+  \begin{tabularx}{\linewidth}{lL}
+    \toprule
+    Moduł & Zadanie \\
+    \midrule
+    \kod{main.py} & pętla główna, uruchamianie i zamykanie modułów, logi, tryb testowy \\
+    \kod{sensors.py} & odczyt obu czujników Sense HAT w jednym wywołaniu \\
+    \kod{calibration.py} & korekta temperatury i wilgotności (rozdział~\ref{sec:kalibracja}) \\
+    \kod{validation.py} & walidacja pomiarów, kody błędów E01--E06 \\
+    \kod{state.py} & stan systemu normalny / ostrzeżenie / błąd, progi z histerezą \\
+    \kod{lcd.py} & sterownik ILI9341 po SPI (\kod{spidev} + \kod{gpiozero}) \\
+    \kod{screen.py} & rysowanie ekranu głównego (Pillow) \\
+    \kod{buzzer.py} & sygnał alarmowy PWM na GPIO26 \\
+    \kod{storage.py} & zapis do InfluxDB, zapytania do raportów \\
+    \kod{cloud.py} & ThingSpeak: średnie 60\,s przez MQTT/TLS \\
+    \kod{buffer.py} & bufor offline: zaległe okna z InfluxDB przez \kod{bulk\_update.json} \\
+    \kod{health.py} & stan Raspberry Pi: temperatura CPU, pamięć, dławienie \\
+    \kod{testmode.py} & tryb testowy: wstrzykiwanie usterek czujników \\
+    \kod{config.py} & wczytanie \kod{config/config.yaml} \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+Moduły opcjonalne (LCD, brzęczyk, InfluxDB, ThingSpeak) można wyłączyć przełącznikami
+(\kod{-{}-no-lcd}, \kod{-{}-no-buzzer}, \kod{-{}-no-storage}, \kod{-{}-no-cloud}). Brak
+urządzenia, np. niepodłączony LCD, zapisuje błąd w logu, a pomiary trwają dalej.
+
+\subsection{Pętla główna}
+
+Pętla w \kod{main.py} wykonuje co \qty{10}{\second} (stała częstotliwość, niezależna od
+czasu trwania kroku) następujące kroki:
+
+\begin{enumerate}
+  \item odczyt Sense HAT z korektą kalibracyjną,
+  \item walidacja (E01--E04) i stan połączenia z chmurą (E06),
+  \item wyznaczenie stanu systemu z kodów błędów i progów,
+  \item zapis do InfluxDB (błąd zapisu to E05, stan wyznacza się wtedy ponownie),
+  \item log, ekran LCD, brzęczyk,
+  \item uśrednianie do ThingSpeak i ewentualne dosyłanie zaległych okien,
+  \item co \qty{60}{\second} zapis stanu Raspberry Pi (rozdział~\ref{sec:zdrowie}).
+\end{enumerate}
+
+Odporność na błędy:
+
+\begin{itemize}
+  \item nieoczekiwany wyjątek w jednym kroku jest zapisywany w logu razem ze śladem stosu,
+        a pętla działa dalej; pięć takich błędów z rzędu kończy program z kodem 1, żeby
+        menedżer usług mógł go uruchomić ponownie,
+  \item usterka utrzymująca się w czasie jest zapisywana w logu przy pojawieniu się,
+        co \qty{10}{\minute} jako przypomnienie i przy ustąpieniu, a nie przy każdym
+        odczycie,
+  \item sygnały SIGINT (Ctrl+C) i SIGTERM kończą bieżący krok i zamykają wszystkie moduły:
+        rozłączenie MQTT, wygaszenie LCD, wyciszenie brzęczyka, zamknięcie klienta
+        InfluxDB; drugi Ctrl+C kończy program od razu,
+  \item log trafia na konsolę i do pliku \kod{logs/klimat.log} z rotacją (\qty{1}{\mega\byte},
+        5 starych plików).
+\end{itemize}
+
+\subsection{Konfiguracja i sekrety}
+
+Ustawienia są rozdzielone na dwa pliki:
+
+\begin{itemize}
+  \item \kod{config/config.yaml} (w repozytorium): interwały, zakresy walidacji, progi,
+        kalibracja, piny, parametry brzęczyka i LCD, adres brokera MQTT, poziom logów,
+  \item \kod{.env} (poza repozytorium, w \kod{.gitignore}): wyłącznie sekrety, czyli
+        tokeny InfluxDB, klucze API i dane logowania MQTT ThingSpeak. W repozytorium jest
+        tylko szablon \kod{.env.example}.
+\end{itemize}
+
+Hasło do serwera SMTP używane przez Grafanę do wysyłania e-maili jest w konfiguracji
+Grafany (\kod{/etc/grafana/klimat-alerts.env}, prawa 600), a nie w repozytorium.
+
+\subsection{Instalacja}
+
+Instalację automatyzują skrypty w katalogu \kod{scripts/}: \kod{setup\_pi.sh} (pakiety,
+SSH, I\textsuperscript{2}C, SPI, środowisko Pythona), \kod{setup\_influxdb.sh},
+\kod{setup\_grafana.sh} (źródło danych, panel, reguły alertów i SMTP) oraz skrypty
+sprawdzające \kod{check\_pi.py}, \kod{check\_influxdb.py}, \kod{check\_thingspeak.py}.
+Środowisko Pythona jest tworzone z dostępem do pakietów systemowych, bo biblioteka
+\kod{sense-hat} pochodzi z repozytorium systemu. Szczegóły: \kod{README.md} i
+\kod{docs/pi-setup.md}.

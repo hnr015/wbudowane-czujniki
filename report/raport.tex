@@ -1,0 +1,131 @@
+% Raport projektu: wbudowany system monitoringu klimatu w pomieszczeniu.
+% Kompilacja (z katalogu report/):
+%   latexmk -pdf raport.tex        (TeX Live / MiKTeX)
+%   tectonic raport.tex            (alternatywa, sama pobiera pakiety)
+% Zrzuty ekranu wrzucamy do report/img/ pod nazwami z makr \zrzut{...}: dopóki pliku
+% nie ma, w PDF jest ramka z opisem, co trzeba wstawić. Miejsca do uzupełnienia są
+% oznaczone na czerwono (\uzupelnij{...}); lista na końcu dokumentu.
+
+\documentclass[11pt,a4paper]{article}
+
+\usepackage{iftex}
+\ifPDFTeX
+  \usepackage[utf8]{inputenc}
+  \usepackage[T1]{fontenc}
+  \usepackage{lmodern}
+\else  % XeLaTeX / LuaLaTeX (tectonic uses XeTeX)
+  \usepackage{fontspec}
+\fi
+\usepackage[polish]{babel}
+\usepackage{microtype}
+\usepackage[margin=2.5cm]{geometry}
+\usepackage{graphicx}
+\usepackage[table]{xcolor}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{array}
+\usepackage{amsmath}
+\usepackage{float}
+\usepackage{caption}
+\usepackage{enumitem}
+\usepackage{listings}
+\usepackage{tikz}
+\usetikzlibrary{positioning,arrows.meta,fit,calc,shapes.misc,babel}
+\usepackage{siunitx}
+\sisetup{output-decimal-marker={,}, range-phrase={--}, range-units=single, per-mode=symbol}
+\usepackage[hidelinks]{hyperref}
+\usepackage{xurl}
+
+\graphicspath{{img/}{../docs/img/}}
+\setlist{nosep,leftmargin=*}
+\captionsetup{font=small,labelfont=bf}
+\setlength{\parskip}{0.4em}
+\setlength{\emergencystretch}{3em}  % long file names in \kod{} cannot be hyphenated
+\renewcommand{\arraystretch}{1.15}
+\newcolumntype{L}{>{\raggedright\arraybackslash}X}
+
+\DeclareSIUnit{\rh}{\%\,RH}
+
+\lstset{
+  basicstyle=\ttfamily\small,
+  columns=fullflexible,
+  frame=single,
+  rulecolor=\color{gray!50},
+  backgroundcolor=\color{gray!5},
+  breaklines=true,
+  keepspaces=true,
+  showstringspaces=false,
+  xleftmargin=0.5em,
+  xrightmargin=0.5em,
+}
+
+% --- miejsca do uzupełnienia -------------------------------------------------------------
+\newcounter{douzupelnienia}
+\newcommand{\uzupelnij}[1]{\stepcounter{douzupelnienia}%
+  \textcolor{red}{\textbf{[DO UZUPEŁNIENIA: #1]}}}
+% Pusta komórka tabeli wyników
+\newcommand{\wynik}{\textcolor{red}{\textbf{?}}}
+% \zrzut[szerokość]{plik w img/}{podpis}{etykieta}: obraz, a dopóki go nie ma, ramka
+\newcommand{\zrzut}[4][0.85\linewidth]{%
+  \begin{figure}[H]
+    \centering
+    \IfFileExists{img/#2}{\includegraphics[width=#1]{#2}}{%
+      \stepcounter{douzupelnienia}%
+      \fbox{\parbox[c][4cm][c]{#1}{\centering\textcolor{red}{\textbf{DO UZUPEŁNIENIA}}\\[0.5em]
+        zrzut ekranu: \texttt{report/img/#2}\\[0.3em]\small #3}}}
+    \caption{#3}
+    \label{#4}
+  \end{figure}}
+
+\newcommand{\kod}[1]{\texttt{#1}}
+\newcommand{\repo}{\url{https://github.com/hnr015/wbudowane-czujniki}}
+
+\begin{document}
+
+% --- strona tytułowa ---------------------------------------------------------------------
+\hypersetup{pageanchor=false}  % the title page is not page 1 for the links
+\begin{titlepage}
+  \centering
+  {\large Politechnika Wrocławska\par}
+  {\large \uzupelnij{wydział, kierunek}\par}
+  \vspace{3cm}
+  {\LARGE\bfseries Wbudowany system monitoringu klimatu\\[0.3em] w pomieszczeniu\par}
+  \vspace{1cm}
+  {\large Raport z projektu\par}
+  \vspace{0.5cm}
+  {\normalsize Systemy Wbudowane 2\\Czujniki w sieciach sensorowych\par}
+  \vfill
+  \begin{tabular}{rl}
+    Autor: & Konrad Mauersberg, \uzupelnij{nr albumu} \\
+    Prowadzący: & \uzupelnij{prowadzący obu kursów} \\
+    Repozytorium: & \repo \\
+  \end{tabular}
+  \vspace{1.5cm}
+
+  {\large Wrocław, \uzupelnij{data oddania}\par}
+\end{titlepage}
+\hypersetup{pageanchor=true}
+
+\tableofcontents
+\newpage
+
+\input{rozdzialy/01-wstep}
+\input{rozdzialy/02-sprzet}
+\input{rozdzialy/03-oprogramowanie}
+\input{rozdzialy/04-pomiary}
+\input{rozdzialy/05-stany}
+\input{rozdzialy/06-lokalnie}
+\input{rozdzialy/07-chmura}
+\input{rozdzialy/08-bezpieczenstwo}
+\input{rozdzialy/09-testy}
+\input{rozdzialy/10-problemy}
+\input{rozdzialy/11-podsumowanie}
+
+\input{rozdzialy/literatura}
+
+% Przypomnienie przy kompilacji: ile miejsc jest jeszcze do uzupełnienia
+\ifnum\value{douzupelnienia}>0
+  \typeout{}\typeout{*** Raport: miejsc do uzupelnienia: \the\value{douzupelnienia} ***}\typeout{}
+\fi
+
+\end{document}

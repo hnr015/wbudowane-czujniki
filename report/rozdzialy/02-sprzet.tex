@@ -1,0 +1,128 @@
+\section{Sprzęt}
+\label{sec:sprzet}
+
+\subsection{Elementy}
+
+\begin{table}[H]
+  \centering
+  \caption{Elementy systemu}
+  \label{tab:elementy}
+  \begin{tabularx}{\linewidth}{llL}
+    \toprule
+    Element & Rola & Najważniejsze cechy \\
+    \midrule
+    Raspberry Pi 5 & jednostka centralna & Wi-Fi, 40-pinowe GPIO, zasilacz USB-C \qty{5}{\volt}/\qty{5}{\ampere} \\
+    Dysk NVMe (M.2) & dysk systemowy & przez złącze PCIe, system startuje z dysku \\
+    Sense HAT & czujniki & HTS221, LPS25HB (I\textsuperscript{2}C), matryca LED \\
+    Waveshare 2,4\,'' LCD & wyświetlacz & sterownik ILI9341, $240\times320$, SPI, \qty{3.3}{\volt} \\
+    Cytron Maker HAT Base & płytka bazowa & taśma 40-pin do Pi, złącze HAT, brzęczyk, przyciski \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+Dysk NVMe zamiast karty microSD zwiększa niezawodność przy ciągłej pracy: baza InfluxDB
+zapisuje dane co kilka sekund, a karty SD zużywają się przy częstych zapisach.
+
+\subsection{Czujniki}
+
+Sense HAT ma dwa układy, które mierzą temperaturę, więc temperaturę mierzy się dwukrotnie.
+Tabela~\ref{tab:czujniki} zawiera zakresy pracy z kart katalogowych~\cite{hts221,lps25hb}.
+Służą one do walidacji (kod E02, rozdział~\ref{sec:pomiary}).
+
+\begin{table}[H]
+  \centering
+  \caption{Czujniki Sense HAT}
+  \label{tab:czujniki}
+  \begin{tabular}{llll}
+    \toprule
+    Układ & Wielkość & Zakres pracy & Dokładność \\
+    \midrule
+    HTS221 & wilgotność względna & \qtyrange{0}{100}{\rh} & $\pm$\qty{3.5}{\rh} (\qtyrange{20}{80}{\rh}) \\
+    HTS221 & temperatura & \qtyrange{-40}{120}{\celsius} & $\pm$\qty{0.5}{\celsius} (\qtyrange{15}{40}{\celsius}) \\
+    LPS25HB & ciśnienie & \qtyrange{260}{1260}{\hecto\pascal} & szum \qty{0.01}{\hecto\pascal} RMS \\
+    LPS25HB & temperatura & \qtyrange{-30}{105}{\celsius} & $\pm$\qty{2}{\celsius} (typowo) \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+Temperatura z HTS221 jest dokładniejsza, więc jest wartością główną. Temperatura z LPS25HB
+służy do kontroli: duża różnica między nimi oznacza problem z jednym z układów (E04).
+
+\subsection{Połączenia}
+
+Raspberry Pi łączy się taśmą 40-pinową z płytką Maker HAT Base. Sense HAT jest osadzony
+na złączu HAT tej płytki, a LCD podłączono przewodami do jej wyprowadzeń GPIO
+(rysunek~\ref{fig:polaczenia}, tabela~\ref{tab:piny}). Taśma odsuwa Sense HAT od
+procesora, który go nagrzewa (rozdział~\ref{sec:kalibracja}).
+
+\begin{figure}[htbp]
+  \centering
+  \begin{tikzpicture}[
+      font=\small,
+      blk/.style={draw, rounded corners, thick, align=center, minimum height=1.1cm, inner sep=6pt},
+      wire/.style={thick},
+      lbl/.style={font=\scriptsize, anchor=west, inner sep=1pt},
+    ]
+    \node[blk, fill=green!8, draw=green!50!black, minimum width=3.2cm, minimum height=2.6cm] (pi)
+      {\textbf{Raspberry Pi 5}\\40-pin GPIO\\I\textsuperscript{2}C, SPI0, PWM};
+    \node[blk, fill=gray!8, draw=gray!70!black, below=1.1cm of pi, minimum width=3.2cm] (ssd)
+      {\textbf{Dysk NVMe}\\system};
+    \draw[wire, gray!70!black] (pi) -- node[right, font=\scriptsize] {PCIe} (ssd);
+
+    \node[blk, fill=orange!8, draw=orange!80!black, right=2.2cm of pi, minimum width=3.6cm,
+          minimum height=4.6cm, yshift=-0.9cm] (base) {};
+    \node[anchor=north, font=\small\bfseries] at (base.north) {Maker HAT Base};
+    \node[blk, fill=white, draw=orange!80!black, anchor=south west, minimum width=1.9cm]
+      at ($(base.south west)+(0.25,0.25)$) (buz) {\textbf{Brzęczyk}\\GPIO26};
+    \draw[line width=4pt, gray!70!black] (pi.east) -- node[above, font=\scriptsize, text=black, align=center] {taśma\\40-pin}
+      (pi.east -| base.west);
+
+    \node[blk, fill=blue!6, draw=blue!60!black, below=1.0cm of base, minimum width=3.6cm] (hat)
+      {\textbf{Sense HAT}\\HTS221, LPS25HB\\I\textsuperscript{2}C (BCM2, BCM3)};
+    \draw[line width=3pt, blue!60!black] (base.south) -- node[right, font=\scriptsize, text=black] {złącze HAT} (hat.north);
+
+    \node[blk, fill=violet!6, draw=violet!70!black, right=4.4cm of base, minimum width=2.4cm,
+          minimum height=4.6cm] (lcd) {};
+    \node[anchor=north, align=center, font=\small] at (lcd.north) {\textbf{LCD 2,4\,''}\\ILI9341\\SPI};
+
+    \foreach \i/\pin/\bcm/\col in {
+        0/VCC/{3,3 V (1)}/red, 1/GND/{GND (6)}/black, 2/DIN/{BCM10 MOSI (19)}/blue,
+        3/CLK/{BCM11 SCLK (23)}/orange, 4/CS/{\textbf{BCM7 CE1 (26)}}/violet,
+        5/DC/{BCM5 (29)}/green!60!black, 6/RST/{BCM6 (31)}/brown, 7/BL/{BCM18 PWM (12)}/teal} {
+      \coordinate (a) at ($(base.north east)+(0,-1.25-0.42*\i)$);
+      \coordinate (b) at (a -| lcd.west);
+      \draw[wire, \col] (a) -- (b);
+      \node[lbl] at ($(a)+(0.05,0.15)$) {\bcm};
+      \node[font=\scriptsize, anchor=east, inner sep=1pt] at ($(b)+(-0.05,0.15)$) {\pin};
+    }
+  \end{tikzpicture}
+  \caption{Połączenia elementów (numery BCM, w nawiasie numer fizycznego pinu)}
+  \label{fig:polaczenia}
+\end{figure}
+
+\begin{table}[H]
+  \centering
+  \caption{Przydział pinów}
+  \label{tab:piny}
+  \begin{tabularx}{\linewidth}{llL}
+    \toprule
+    Sygnał & GPIO (BCM), pin & Uwagi \\
+    \midrule
+    LCD VCC, GND & \qty{3.3}{\volt} (1), GND (6) & \\
+    LCD DIN, CLK & BCM10 (19), BCM11 (23) & SPI0 MOSI, SCLK \\
+    LCD CS & BCM7 (26) & \textbf{CE1}, bo CE0 (BCM8) zajmuje Sense HAT \\
+    LCD DC, RST & BCM5 (29), BCM6 (31) & zwykłe wyjścia cyfrowe \\
+    LCD BL & BCM18 (12) & sprzętowy PWM: jasność podświetlenia \\
+    Brzęczyk & BCM26 & na płytce Maker HAT Base, sterowany PWM \\
+    Sense HAT & BCM2, 3, 8, 23, 24, 25 & I\textsuperscript{2}C i linie matrycy LED; nieużywane do niczego innego \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\subsection{Raspberry Pi 5 a biblioteki GPIO}
+
+Raspberry Pi 5 ma nowy układ wejść-wyjść RP1~\cite{rpi}, przez co popularna biblioteka RPi.GPIO na
+nim nie działa. Nie działają więc też przykłady producenta wyświetlacza ani biblioteka
+\kod{luma.lcd}, które z niej korzystają. Projekt używa biblioteki \kod{gpiozero}~\cite{gpiozero} (z
+\kod{lgpio}) do linii cyfrowych i PWM oraz \kod{spidev} do magistrali SPI, a sterownik
+ILI9341 napisano samodzielnie (rozdział~\ref{sec:lcd}).

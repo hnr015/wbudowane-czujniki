@@ -1,12 +1,15 @@
 """Sense HAT reading: HTS221 (humidity + temperature) and LPS25HB (pressure + temperature).
 
-The reading loop is in src/main.py.
+The reading loop is in src/main.py. The corrections from config `calibration`
+(src/calibration.py) are applied to every reading.
 """
 
 from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import datetime, timezone
+
+from src.calibration import Calibration
 
 
 class SensorError(Exception):
@@ -31,7 +34,8 @@ class Reading:
 class SenseHatSensors:
     """Reads both Sense HAT environmental sensors in one call."""
 
-    def __init__(self) -> None:
+    def __init__(self, calibration: Calibration | None = None) -> None:
+        self.calibration = calibration or Calibration()
         try:
             # Imported here so the module also loads on a PC without sense-hat.
             from sense_hat import SenseHat
@@ -45,7 +49,7 @@ class SenseHatSensors:
     def read(self) -> Reading:
         try:
             hat = self._hat
-            return Reading(
+            reading = Reading(
                 timestamp=datetime.now(timezone.utc),
                 temperature=hat.get_temperature_from_humidity(),
                 temperature_pressure=hat.get_temperature_from_pressure(),
@@ -54,3 +58,4 @@ class SenseHatSensors:
             )
         except Exception as exc:
             raise SensorError(f"Sense HAT read failed: {exc}") from exc
+        return self.calibration.apply(reading)

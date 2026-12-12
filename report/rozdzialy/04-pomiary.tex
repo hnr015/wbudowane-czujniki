@@ -1,0 +1,102 @@
+\section{Pomiary, walidacja i kalibracja}
+\label{sec:pomiary}
+
+\subsection{Odczyt}
+
+Co \qty{10}{\second} aplikacja odczytuje w jednym kroku cztery wielkości: temperaturę
+i wilgotność z HTS221 oraz ciśnienie i temperaturę z LPS25HB. Pierwszy odczyt ciśnienia
+po uruchomieniu LPS25HB bywa zerowy, dlatego jest odrzucany przy inicjalizacji. Każdy
+pomiar ma znacznik czasu UTC.
+
+\subsection{Kody błędów}
+
+Każdy pomiar przechodzi walidację. Wykryte usterki mają kody z tabeli~\ref{tab:kody}.
+Błędy (\emph{error}) dotyczą wiarygodności pomiaru lub zapisu, a ostrzeżenia
+(\emph{warning}) sytuacji, w których pomiar jest prawdopodobnie poprawny, ale coś wymaga
+uwagi.
+
+\begin{table}[H]
+  \centering
+  \caption{Kody błędów}
+  \label{tab:kody}
+  \begin{tabularx}{\linewidth}{llLl}
+    \toprule
+    Kod & Usterka & Wykrywanie & Waga \\
+    \midrule
+    E01 & brak odpowiedzi czujnika & wyjątek przy odczycie albo brak wartości (NaN) & błąd \\
+    E02 & wartość poza zakresem & poza zakresem pracy z tabeli~\ref{tab:czujniki} & błąd \\
+    E03 & odczyt zamrożony & układ (HTS221 lub LPS25HB) zwraca identyczne wartości
+          30 razy z rzędu (\qty{5}{\minute}) & błąd \\
+    E04 & rozbieżne temperatury & $|T_\text{HTS221} - T_\text{LPS25HB}| > \qty{3}{\celsius}$ & ostrzeżenie \\
+    E05 & błąd zapisu do InfluxDB & wyjątek klienta bazy (np. baza nie działa, zły token) & błąd \\
+    E06 & brak sieci / chmury & brak połączenia MQTT, odrzucone logowanie, nieudana
+          wysyłka lub dosyłanie & ostrzeżenie \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+Wykrywanie zamrożenia (E03) sprawdza wszystkie wielkości jednego układu naraz.
+Pojedyncza wielkość może się powtarzać na sprawnym czujniku w pomieszczeniu o stabilnych
+warunkach, natomiast układ, który przestał mierzyć, powtarza wszystkie swoje wyjścia. Próg 30 odczytów można zmienić w konfiguracji
+(\kod{validation.frozen\_readings}).
+
+Rozbieżność temperatur (E04) jest tylko ostrzeżeniem, bo LPS25HB ma dokładność
+$\pm$\qty{2}{\celsius}, a oba układy są w różnych miejscach płytki i nagrzewają się
+nierówno. Próg \qty{3}{\celsius} pozwala wykryć poważną usterkę bez fałszywych alarmów.
+
+Wszystkie zakresy i progi są w \kod{config/config.yaml}. Wartości błędne nie są
+zapisywane do bazy jako liczby (InfluxDB nie przyjmuje NaN), ale sam pomiar jest
+zapisywany z kodem błędu w polu \kod{error\_code}, więc w bazie widać, kiedy i dlaczego
+brakuje danych.
+
+\subsection{Kalibracja}
+\label{sec:kalibracja}
+
+Sense HAT jest zamontowany nad Raspberry Pi, które się nagrzewa. Oba układy mierzą więc
+temperaturę wyższą niż temperatura powietrza w pomieszczeniu. HTS221 mierzy też
+wilgotność względną przy temperaturze własnej struktury, a nie powietrza. Ta sama ilość
+pary wodnej w cieplejszym powietrzu to niższa wilgotność względna, więc odczyt
+wilgotności jest zaniżony.
+
+Korekta (moduł \kod{calibration.py}) ma dwa parametry z konfiguracji:
+$\Delta T$ (\kod{temperature\_\allowbreak offset}) i $\Delta RH$ (\kod{humidity\_\allowbreak offset}).
+
+\begin{enumerate}
+  \item Temperatura: $T' = T + \Delta T$ dla obu układów, żeby kontrola E04 nadal
+        porównywała tak samo skorygowane wartości.
+  \item Wilgotność jest przeliczana na skorygowaną temperaturę przy założeniu stałego
+        ciśnienia cząstkowego pary wodnej. Ciśnienie pary nasyconej wyznacza wzór Magnusa~\cite{magnus}
+        (stałe WMO dla wody, zakres \qtyrange{-45}{60}{\celsius}):
+        \begin{equation}
+          e_s(T) = \qty{6.112}{\hecto\pascal} \cdot \exp\!\left(\frac{17{,}62\,T}{243{,}12 + T}\right)
+        \end{equation}
+        \begin{equation}
+          RH' = RH \cdot \frac{e_s(T)}{e_s(T + \Delta T)} + \Delta RH
+        \end{equation}
+        gdzie $T$ i $RH$ to surowe wartości z HTS221.
+\end{enumerate}
+
+Przy $\Delta T < 0$ iloraz $e_s(T)/e_s(T+\Delta T)$ jest większy od 1, więc wilgotność
+rośnie. Na przykład dla $T=\qty{26}{\celsius}$, $RH=\qty{40}{\rh}$ i
+$\Delta T = \qty{-4}{\celsius}$ wychodzi $RH' \approx \qty{50.9}{\rh}$. Sam
+$\Delta RH$ jest więc tylko drobną poprawką na resztkowy błąd, a większość różnicy
+wyjaśnia temperatura. Korekty nie przycina się do zakresu \qtyrange{0}{100}{\rh}, żeby
+uszkodzony czujnik nadal dawał kod E02.
+
+Parametry wyznacza się przez porównanie z termometrem i higrometrem odniesienia
+(skrypt \kod{compare\_thermometer.py}, procedura w rozdziale~\ref{sec:test-termometr}).
+Skrypt:
+
+\begin{itemize}
+  \item dla każdego zapisanego odczytu wzorca liczy średnią z pomiarów Sense HAT w oknie
+        $\pm\qty{2}{\minute}$,
+  \item odwraca bieżącą kalibrację, żeby pracować na wartościach surowych,
+  \item proponuje $\Delta T$ jako średnią różnicę temperatur, a $\Delta RH$ jako średnią
+        różnicę wilgotności, która zostaje po przeliczeniu Magnusa,
+  \item liczy, jakie różnice zostaną po zastosowaniu nowych parametrów, oraz korelację
+        różnicy temperatur z temperaturą procesora.
+\end{itemize}
+
+Wysoka korelacja z temperaturą procesora potwierdza, że przyczyną jest jego ciepło. Jeśli
+różnica silnie zmienia się z obciążeniem, stała poprawka nie wystarczy i lepiej odsunąć
+Sense HAT od Pi, np. przedłużaczem 40-pinowym.

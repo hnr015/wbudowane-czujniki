@@ -1,6 +1,7 @@
 # Embedded Indoor Climate Monitoring System
 
-Project for course at the Wrocław University of Science and Technology.
+Project for the courses Embedded Systems 2 and Sensors in Sensor Networks at the Wrocław
+University of Science and Technology.
 
 Every 10 s the device measures temperature, humidity and pressure. Readings are stored
 locally (InfluxDB + Grafana) and in the cloud (ThingSpeak) and shown on an LCD. When a
@@ -19,7 +20,18 @@ color, a buzzer and email.
 
 Assembly: **Pi → 40-pin ribbon → Maker HAT Base → Sense HAT on the HAT header**, LCD wired
 to the board's breakout pins. Keep the Sense HAT away from the CPU, since its heat skews
-the temperature reading.
+the temperature reading (the calibration corrects what is left, see
+[docs/testing.md](docs/testing.md#4-comparison-with-a-reference-thermometer)).
+
+### Wiring
+
+![Wiring of the Pi, Maker HAT Base, Sense HAT and LCD](docs/img/wiring.svg)
+
+1. Connect the Pi and the Maker HAT Base with the 40-pin ribbon (pin 1 to pin 1).
+2. Put the Sense HAT on the HAT header of the Maker HAT Base.
+3. Wire the LCD to the breakout pins of the Maker HAT Base as in the table below (power
+   off; VCC to 3.3 V, never 5 V).
+4. The NVMe SSD goes on the M.2 adapter on the Pi's PCIe connector.
 
 ### Pinout
 
@@ -98,12 +110,37 @@ nano .env                                      # TS_CHANNEL_ID, TS_WRITE_API_KEY
 .venv/bin/python scripts/check_thingspeak.py   # MQTT login over TLS, --send-test to send
 ```
 
+## Project structure
+
+```
+src/            the app (main loop and modules, see Usage)
+config/         config.yaml: intervals, ranges, thresholds, calibration, pins
+scripts/        setup and check scripts, test tools
+grafana/        dashboard and alert rules (provisioned by scripts/setup_grafana.sh)
+docs/           setup guides, tests, Wireshark analysis, images
+report/         project report (LaTeX, Polish)
+.env.example    template for .env (secrets, not in git)
+```
+
+## Documentation
+
+| Document | Content |
+|---|---|
+| [docs/pi-setup.md](docs/pi-setup.md) | Raspberry Pi OS on the NVMe SSD, from a blank disk |
+| [docs/influxdb.md](docs/influxdb.md) | InfluxDB: install, bucket, tokens |
+| [docs/grafana.md](docs/grafana.md) | Grafana: dashboard, email alerts, SMTP |
+| [docs/thingspeak.md](docs/thingspeak.md) | ThingSpeak: channel, MQTT device, sending, offline buffer, limits, security |
+| [docs/testing.md](docs/testing.md) | tests on the Pi: fault injection, network outage, long run, thermometer comparison |
+| [docs/wireshark.md](docs/wireshark.md) | MQTT without vs with TLS in Wireshark |
+| [report/](report/README.md) | the project report (LaTeX): build, what is still to fill in |
+
 ## Configuration
 
 - `.env`: secrets only (template in [.env.example](.env.example)). Never commit it.
 - [`config/config.yaml`](config/config.yaml): non-secret settings such as the sampling interval,
-  validation limits, the InfluxDB measurement, state thresholds, the buzzer, the LCD
-  (pins, rotation, brightness), the ThingSpeak broker and log level.
+  validation limits, the calibration, the InfluxDB measurement, state thresholds, the
+  buzzer, the LCD (pins, rotation, brightness), the ThingSpeak broker, system health and
+  log level.
 
 ## Usage
 
@@ -123,6 +160,24 @@ From the repo root on the Pi:
 .venv/bin/python -m src.main --no-lcd
 .venv/bin/python -m src.main --no-cloud
 
+# Test mode: inject a sensor fault (E01-E04, thresholds), see docs/testing.md
+.venv/bin/python -m src.main --inject hot
+.venv/bin/python -m src.main --inject frozen --interval 1
+
+# Network outage test: Wi-Fi off for 5 min, then compare InfluxDB with ThingSpeak
+./scripts/network_outage.sh 5
+.venv/bin/python scripts/compare_thingspeak.py --hours 1
+
+# Long-run test report (readings, gaps, states, errors, system health) and the
+# comparison with a reference thermometer (data/thermometer.csv), see docs/testing.md
+.venv/bin/python scripts/long_run_report.py --start "2026-12-12 10:00"
+.venv/bin/python scripts/compare_thermometer.py
+
+# MQTT without vs with TLS: capture a test session on each port and compare,
+# see docs/wireshark.md
+./scripts/capture_mqtt.sh 1883
+./scripts/capture_mqtt.sh 8883
+
 # Buzzer test: plays the alarm pattern once
 .venv/bin/python -m src.buzzer
 
@@ -138,6 +193,7 @@ From the repo root on the Pi:
 |---|---|
 | [`src/main.py`](src/main.py) | main loop |
 | [`src/sensors.py`](src/sensors.py) | Sense HAT reading |
+| [`src/calibration.py`](src/calibration.py) | temperature / humidity correction from a reference thermometer |
 | [`src/validation.py`](src/validation.py) | validation, error codes |
 | [`src/state.py`](src/state.py) | system state normal / warning / error, thresholds |
 | [`src/buzzer.py`](src/buzzer.py) | buzzer alarm in the error state (GPIO26, PWM) |
@@ -146,6 +202,8 @@ From the repo root on the Pi:
 | [`src/storage.py`](src/storage.py) | InfluxDB writes |
 | [`src/cloud.py`](src/cloud.py) | ThingSpeak: 60 s averages over MQTT/TLS |
 | [`src/buffer.py`](src/buffer.py) | offline buffer: missed windows from InfluxDB via `bulk_update.json` |
+| [`src/testmode.py`](src/testmode.py) | test mode: sensor fault injection |
+| [`src/health.py`](src/health.py) | system health to InfluxDB: CPU temperature, memory, throttling |
 | [`src/config.py`](src/config.py) | loads `config/config.yaml` |
 
 ### Main loop, logs and stopping
@@ -155,7 +213,7 @@ rate:
 
 ```
 read Sense HAT → validate (E01–E04) → ThingSpeak link (E06) → state → InfluxDB (E05)
-→ log → LCD → buzzer → ThingSpeak averages + backlog
+→ log → LCD → buzzer → ThingSpeak averages + backlog → system health (every 60 s)
 ```
 
 - **Logs** go to the console and to `logs/klimat.log` (rotated at 1 MB, 5 old files kept,

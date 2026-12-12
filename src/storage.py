@@ -10,7 +10,7 @@ from __future__ import annotations
 import math
 import os
 import socket
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import TYPE_CHECKING
 
 from dotenv import load_dotenv
@@ -27,13 +27,21 @@ if TYPE_CHECKING:
 ENV_KEYS = ("INFLUX_URL", "INFLUX_TOKEN", "INFLUX_ORG", "INFLUX_BUCKET")
 
 
+def flux_string(value: str) -> str:
+    return '"' + value.replace("\\", "\\\\").replace('"', '\\"') + '"'
+
+
+def flux_time(value: datetime) -> str:
+    return value.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
 class StorageConfigError(Exception):
     """InfluxDB settings are missing from .env."""
 
 
 class Storage:
     def __init__(self, url: str, token: str, org: str, bucket: str,
-                 measurement: str, timeout_s: float) -> None:
+                 measurement: str, timeout_s: float, tags: dict[str, str] | None = None) -> None:
         self._client = InfluxDBClient(url=url, token=token, org=org, timeout=int(timeout_s * 1000))
         # Synchronous: each write either succeeds or raises right away, so a
         # failure can be reported as E05 in the same loop iteration.
@@ -41,9 +49,10 @@ class Storage:
         self._bucket = bucket
         self._measurement = measurement
         self._host = socket.gethostname()
+        self._tags = tags or {}  # extra tags, e.g. test=true in test mode
 
     @classmethod
-    def from_env(cls, cfg: dict) -> Storage:
+    def from_env(cls, cfg: dict, tags: dict[str, str] | None = None) -> Storage:
         load_dotenv(REPO_ROOT / ".env")
         env = {key: os.getenv(key, "") for key in ENV_KEYS}
         missing = [key for key, value in env.items() if not value]
@@ -58,11 +67,14 @@ class Storage:
             bucket=env["INFLUX_BUCKET"],
             measurement=cfg["measurement"],
             timeout_s=float(cfg["timeout_s"]),
+            tags=tags,
         )
 
     def point(self, timestamp: datetime, reading: Reading | None, faults: list[Fault], state: State) -> Point:
         """One point per reading: valid values as float fields, error codes and system state."""
         point = Point(self._measurement).tag("host", self._host).time(timestamp, WritePrecision.S)
+        for key, value in self._tags.items():
+            point.tag(key, value)
         if reading is not None:
             for name in QUANTITIES:
                 value = getattr(reading, name)
@@ -89,6 +101,15 @@ class Storage:
             return [Fault(ErrorCode.STORAGE_WRITE, f"{type(exc).__name__}: {detail[:200]}")]
         return []
 
+    def write_fields(self, measurement: str, timestamp: datetime, fields: dict[str, float]) -> None:
+        """Write one point of another measurement (e.g. system health). Raises on failure."""
+        point = Point(measurement).tag("host", self._host).time(timestamp, WritePrecision.S)
+        for key, value in self._tags.items():
+            point.tag(key, value)
+        for name, value in fields.items():
+            point.field(name, value)
+        self._write_api.write(bucket=self._bucket, record=point)
+
     # Used by the offline buffer (src/buffer.py) to read window averages back
 
     @property
@@ -105,6 +126,33 @@ class Storage:
 
     def query_api(self):
         return self._client.query_api()
+
+    def rows(self, measurement: str, start: datetime, stop: datetime,
+             fields: tuple[str, ...] | None = None) -> list[dict]:
+        """Points of a measurement in [start, stop), oldest first, as {"time": ..., field: value}.
+
+        Only this host; test-mode points (tag test=true) are left out. For the reports
+        in scripts/ (long run, thermometer comparison)."""
+        field_filter = ""
+        if fields:
+            names = " or ".join(f"r._field == {flux_string(name)}" for name in fields)
+            field_filter = f"\n  |> filter(fn: (r) => {names})"
+        query = f'''from(bucket: {flux_string(self._bucket)})
+  |> range(start: {flux_time(start)}, stop: {flux_time(stop)})
+  |> filter(fn: (r) => r._measurement == {flux_string(measurement)} and r.host == {flux_string(self._host)})
+  |> filter(fn: (r) => not exists r.test){field_filter}
+  |> pivot(rowKey: ["_time"], columnKey: ["_field"], valueColumn: "_value")
+  |> group()
+  |> sort(columns: ["_time"])'''
+        skip = {"result", "table", "host", "test"}
+        rows = []
+        for record in self.query_api().query_stream(query):
+            row = {"time": record.get_time()}
+            for key, value in record.values.items():
+                if not key.startswith("_") and key not in skip:
+                    row[key] = value
+            rows.append(row)
+        return rows
 
     def close(self) -> None:
         self._client.close()
